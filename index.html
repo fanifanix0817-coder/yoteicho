@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="予定帳">
+<meta name="theme-color" content="#fafaf8">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
+<title>予定帳</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css?v=cad148b9">
+</head>
+<body>
+<div class="wrap">
+<header>
+  <h1>予定帳</h1>
+  <div class="date" id="today"></div>
+  <div class="hd-r"><span class="sync" id="sync">読み込み中…</span><button class="ghost" id="srch" type="button" title="検索（Ctrl+K）">検索</button><button class="hd-add hd-tt" type="button" data-new="event" title="予定を追加（E）">＋予定</button><button class="hd-add hd-tt" type="button" data-new="task" title="課題を追加（T）">＋課題</button><button class="hd-add hd-sc" type="button" data-new="sched-item" title="項目を追加（E）">＋項目</button><button class="ghost hd-tt" id="notif" hidden>締切を通知</button><button class="ghost" id="install" hidden>アプリとして入れる</button><button class="ghost theme-tg" id="theme-tg" type="button" title="白地と黒地を切り替え">黒地にする</button></div>
+</header>
+<nav id="nav" aria-label="画面">
+  <a href="#today"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg><span>今日</span></a>
+  <a href="#week"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="15" rx="2"/><path d="M3 10h18M9 10v10M15 10v10"/></svg><span>週</span></a>
+  <a href="#timetable" class="nv-tt"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/></svg><span>時間割</span></a>
+  <a href="#schedule" class="nv-sc"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8 4v16M3 10h18M8 15h13"/></svg><span><i class="lg">タイムスケジュール</i><i class="sm">日程</i></span></a>
+  <a href="#tasks" class="nv-tt"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 12l3 3 5-6"/></svg><span><i class="lg">締切・</i>課題</span></a>
+  <a href="#calendar" class="nv-tt"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span><i class="lg">カレンダー</i><i class="sm">月</i></span></a>
+  <a href="#list" class="nv-tt"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h12M9 12h12M9 18h12M4 6h.5M4 12h.5M4 18h.5"/></svg><span>一覧</span></a>
+  <a href="#prefs" class="nv-p"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg><span>設定</span></a>
+</nav>
+<div class="nowbar" id="nowbar" hidden></div>
+
+
+
+
+<section id="v-today"><div class="grid2">
+  <div><div class="cal-h"><button id="agp" aria-label="前の日">‹</button><h2 id="ag-t" class="cm"></h2><button id="agn" aria-label="次の日">›</button><button id="agt" class="ghost" hidden>今日に戻る</button></div><div id="ag-sc-bar" class="sc-bar" hidden></div><ul class="agenda" id="ag"></ul><div id="ag-vt" hidden></div>
+    <div class="bar" id="ag-bar"><button class="tt-only" data-new="event">この日に予定を追加</button><button class="tt-only" data-new="task">この日締切の課題を追加</button><button class="sc-only" data-new="sched-item" hidden>＋項目を追加</button></div></div>
+  <div><div id="today-side-tt"><h2 id="soon-t">迫っている締切</h2><ul class="dl" id="soon"></ul><div id="imp"></div>
+    <h2 class="h2s" id="tm-t">明日</h2><div id="tm-n"></div><ul class="mini" id="tm"></ul></div><div id="today-side-sc" hidden></div></div>
+</div></section>
+
+<section id="v-week" hidden>
+  <div class="cal-h"><button id="wprev" aria-label="前の週">‹</button><h2 id="wt" class="cm"></h2><button id="wnext" aria-label="次の週">›</button><button id="w-evjump" class="ghost" hidden>イベントの週へ</button><button id="thisw" class="ghost">今週に戻る</button></div>
+  <div class="wnote" id="wnote"></div><div class="wk" id="wk"></div><div id="wk-vt" hidden></div>
+</section>
+
+<section id="v-schedule" hidden>
+  <div class="cal-h"><h2>タイムスケジュール</h2><div class="seg" id="sc-seg" role="group" aria-label="イベント"></div><button type="button" id="sc-new-ev" data-new="sched-event">＋イベント</button><button type="button" id="sc-edit" aria-pressed="false">編集</button><button type="button" id="sc-add-item" class="pri" data-new="sched-item">＋項目</button></div>
+  <div class="sc-meta"><p class="hint" id="sc-r"></p><button type="button" id="sc-ev-edit" hidden>イベントを編集・削除</button></div>
+  <div id="sc-edit-panel" hidden>
+    <details open><summary>イベントの一覧・日程を編集する</summary>
+      <div id="sc-list"></div>
+      <div class="bar"><button type="button" id="add-sc">＋新しいイベントを追加</button></div>
+      <p class="hint">変更は欄から離れると保存されます。</p>
+    </details>
+  </div>
+  <div id="sc-body"></div>
+</section>
+
+<section id="v-timetable" hidden>
+  <div class="cal-h"><h2>時間割</h2><button type="button" id="tt-edit" aria-pressed="false">編集モード</button><label class="lp"><input type="checkbox" id="we"> 土日</label><div class="seg" id="seg" role="group" aria-label="クオーター"></div></div>
+  <p class="hint" id="tt-r"></p>
+  <div id="tt"></div>
+  <div id="tt-edit-panel" hidden>
+    <details><summary>時限の時刻を編集する</summary><div class="pt" id="pt"></div>
+    <div class="bar"><button id="addp">時限を追加</button><button id="rmp">最後の時限を削除</button></div></details>
+    <details><summary>クオーターの期間・授業のない日を編集する</summary>
+      <div id="terms"></div><div class="bar"><button id="addt">クオーターを追加</button></div>
+      <div class="dd"><label>授業のない日<textarea id="days-off" rows="6" placeholder="1行に「日付 理由」&#10;例 2026-12-29 年末年始"></textarea></label>
+        <label>試験期間<textarea id="days-exam" rows="6" placeholder="1行に1日（表示のみ。授業が休みになるのは試験の予定日と前日）"></textarea></label>
+        <label>曜日振替<textarea id="days-swap" rows="6" placeholder="1行に「日付 曜日」&#10;例 2027-01-13 月"></textarea></label></div>
+      <p class="hint">変更は欄から離れると保存されます。</p></details>
+  </div>
+</section>
+
+<section id="v-tasks" hidden>
+  <div class="cal-h"><h2>締切・課題</h2><button class="pri" data-new="task">＋課題</button></div>
+  <div id="tl"></div>
+</section>
+
+<section id="v-calendar" hidden>
+  <div class="cal-h"><button id="prev" aria-label="前の月">‹</button><h2 id="cm" class="cm"></h2><button id="next" aria-label="次の月">›</button><button id="thism" class="ghost">今月に戻る</button></div>
+  <div class="cal" id="cal"></div>
+  <div class="grid2 seld"><div><h2 id="sel-tt-t">時間割</h2><div id="sel-tt"></div></div><div><h2 id="sel-t"></h2><ul class="agenda" id="sel"></ul><div class="bar"><button id="sel-ev">この日に予定を追加</button><button id="sel-tk">この日締切の課題を追加</button></div></div></div>
+</section>
+
+<section id="v-list" hidden>
+  <div class="cal-h"><h2>予定・課題の一覧</h2><button type="button" id="l-edit" aria-pressed="false">編集モード</button></div>
+  <div class="lf"><input id="lq" type="search" placeholder="内容・科目・メモで絞り込み" aria-label="絞り込み">
+    <select id="lk" aria-label="種類"><option value="">すべて</option><option value="event">予定だけ</option><option value="task">課題だけ</option></select>
+    <select id="lc" aria-label="科目"><option value="">すべての科目</option></select>
+    <label class="lp"><input type="checkbox" id="lo"> 未完了のみ</label>
+    <label class="lp"><input type="checkbox" id="lp"> 過去の月も表示</label></div>
+    <div id="lt"></div><datalist id="clist"></datalist>
+</section>
+
+<section id="v-prefs" hidden>
+  <div class="cal-h"><h2>設定</h2><button id="cfg-reset" class="ghost">設定を初期値に戻す</button></div>
+  <p class="hint">「この端末」以外の設定は、ほかの端末と共有されます。<button type="button" class="ghost" id="kbh">キーボード操作の一覧</button></p>
+  <div class="pf">
+  <fieldset><legend>予定の組み方</legend><label class="pr"><span>表示する予定<small>時間割とタイムスケジュールを切り替えます。どちらのデータも残ります</small></span><select data-cfg="mode"><option value="timetable">時間割</option><option value="schedule">タイムスケジュール</option></select></label></fieldset>
+  <fieldset><legend>表示</legend><label class="pr"><span>開いたときの画面</span><select data-cfg="start"><option value="today">今日</option><option value="week">週</option><option value="timetable">時間割</option><option value="tasks">締切・課題</option><option value="calendar">カレンダー</option><option value="list">一覧</option></select></label><label class="pr"><span>強調の色<small>今・締切・選択中を示す色</small></span><select data-cfg="accent"><option value="shu">朱</option><option value="mono">白黒</option><option value="ao">青</option><option value="midori">緑</option><option value="murasaki">紫</option></select></label><label class="pr"><span>文字の大きさ<small>この端末だけ</small></span><select data-loc="fs"><option value="s">小さめ</option><option value="m">標準</option><option value="l">大きめ</option></select></label><label class="pr"><span>紙の色<small>この端末だけ</small></span><select data-loc="paper"><option value="">標準</option><option value="kinari">生成り</option><option value="contrast">高コントラスト</option></select></label><label class="pr"><span>授業の色の出し方</span><select data-cfg="cell"><option value="bar">左の色帯</option><option value="mono">白黒だけ</option><option value="fill">淡い塗り</option></select></label><label class="pr"><span>表示の詰め具合<small>この端末だけ</small></span><select data-loc="dens"><option value="">標準</option><option value="cmp">詰める</option></select></label><label class="pr"><span>明るさ<small>この端末だけ</small></span><select data-loc="theme"><option value="">自動</option><option value="light">白地</option><option value="dark">黒地</option></select></label><label class="pr"><span>週の始まり<small>週・カレンダーの並びと「今週」「来週」の数え方</small></span><select data-cfg="wstart"><option value="0">日曜</option><option value="1">月曜</option></select></label><label class="pr ck"><input type="checkbox" data-cfg="hol"><span>祝日を表示する<small>表示だけで、授業は消しません</small></span></label></fieldset>
+  <fieldset><legend>今日の画面</legend><label class="pr ck"><input type="checkbox" data-cfg="gaps"><span>空き時間を表示する<small>予定の間に「空き」と、使える課題を出します</small></span></label><label class="pr"><span>空き時間の最小長さ<small>この分数以上の空きを表示</small></span><input type="number" inputmode="numeric" data-cfg="gapMin" min="10" max="240"></label><label class="pr ck"><input type="checkbox" data-cfg="tmr"><span>明日の予定を表示する</span></label><label class="pr ck"><input type="checkbox" data-cfg="imp"><span>大事な予定の残り日数を表示する<small>試験の予定と、大事な予定にした予定</small></span></label><label class="pr"><span>「迫っている締切」に出す日数</span><input type="number" inputmode="numeric" data-cfg="soonDays" min="1" max="90"></label><label class="pr"><span>強調表示する残り日数</span><input type="number" inputmode="numeric" data-cfg="hotDays" min="0" max="14"></label></fieldset>
+  <fieldset><legend>入力</legend><label class="pr"><span>既定の締切時刻<small>時刻を省略したとき</small></span><input type="time" data-cfg="taskTime"></label><label class="pr"><span>既定の予定の長さ<small>終了時刻を省略したとき（分）</small></span><input type="number" inputmode="numeric" data-cfg="evLen" min="5" max="720"></label></fieldset>
+  <fieldset><legend>授業</legend><label class="pr ck"><input type="checkbox" data-cfg="examOff"><span>試験日は授業を出さない<small>「試験」にした予定がある日</small></span></label><label class="pr ck"><input type="checkbox" data-cfg="preOff"><span>試験日の前日は休みにする</span></label><label class="pr ck"><input type="checkbox" data-cfg="room"><span>時間割の升目に教室を出す</span></label><label class="pr"><span>時間割の土日の列</span><select data-cfg="we"><option value="auto">授業があれば</option><option value="always">いつも</option></select></label><div class="pr"><span>授業の色を振り直す<small>隣り合う授業が見分けやすい色に選び直します。自分で選んだ色は変えません</small></span><button type="button" id="recolor">振り直す</button></div></fieldset>
+  <fieldset><legend>通知・書き出し</legend><label class="pr"><span>通知のタイミング<small>締切の何時間前に知らせるか</small></span><input type="number" inputmode="numeric" data-cfg="notifyH" min="1" max="168"></label><label class="pr"><span>.ics 課題通知 1</span><select data-cfg="al1"><option value="">なし</option><option value="-P7D">1週間前</option><option value="-P3D">3日前</option><option value="-P1D">1日前</option><option value="-PT12H">12時間前</option><option value="-PT3H">3時間前</option><option value="-PT1H">1時間前</option></select></label><label class="pr"><span>.ics 課題通知 2</span><select data-cfg="al2"><option value="">なし</option><option value="-P7D">1週間前</option><option value="-P3D">3日前</option><option value="-P1D">1日前</option><option value="-PT12H">12時間前</option><option value="-PT3H">3時間前</option><option value="-PT1H">1時間前</option></select></label></fieldset>
+  <fieldset id="g-fs"><legend>Gist 同期</legend>
+    <p class="hint gh">複数端末でデータを同期します。Gist の読み書きだけを許可したトークンを使ってください。</p>
+    <details class="subdet"><summary>トークンと公開範囲の注意点</summary><p class="hint">トークンはこの端末にだけ保存しますが、同じドメイン上の別ページからは読めるため、必要最小限の権限にしてください。secret gist は URL を知る人には読めます。</p></details>
+    <label class="pr"><span>GitHubのトークン<small>Gistの読み書きだけを許可したもの</small></span><input type="password" id="g-tok" autocomplete="off" spellcheck="false"></label>
+    <label class="pr"><span>GistのID<small>空欄なら最初に送ったときに作ります</small></span><input id="g-id" autocomplete="off" spellcheck="false"></label>
+    <label class="pr ck"><input type="checkbox" id="g-auto"><span>自動で同期する<small>開いたとき・戻ったとき・1分ごとに自動で取り込み、変更の数秒後に送ります</small></span></label>
+    <div class="bar"><button type="button" id="g-push">送る</button><button type="button" id="g-pull">取り込む</button></div><p class="hint" id="g-st"></p></fieldset>
+  </div>
+<section class="bk" id="bk"><h2 class="h2s">バックアップ・iPhoneのカレンダーへ書き出し</h2>
+  <div class="bkg">
+    <div><h3>iPhoneのカレンダーへ（.ics）</h3>
+      <p class="hint">iPhoneで開くと「すべてを追加」で入ります。2回読み込むと重複します。</p>
+      <label class="lp"><input type="checkbox" id="ix-ev" checked> 予定（くり返しを含む）</label>
+      <label class="lp"><input type="checkbox" id="ix-tk" checked> 未完了の課題</label>
+      <label class="lp"><input type="checkbox" id="ix-cl"> 授業（今日から各クオーターの終わりまで）</label>
+      <label class="lp"><input type="checkbox" id="ix-sc"> タイムスケジュール（イベントの予定）</label>
+      <div class="bar"><button class="pri" id="ics-dl">.icsを書き出す</button></div></div>
+    <div><h3>データのバックアップ</h3>
+      <p class="hint">全データを1つのJSONに書き出します。別の端末への移行にも使えます。</p>
+      <div class="bar"><button id="js-dl">JSONを書き出す</button><button id="js-cp">JSONをコピー</button><label class="fbtn">JSONファイルを読み込む<input type="file" id="js-in" accept=".json,application/json" hidden></label></div>
+      <details class="subdet"><summary>テキストを貼り付けて読み込む</summary>
+        <textarea id="js-paste" rows="3" placeholder="書き出したJSONをここに貼り付け" aria-label="JSONの貼り付け欄"></textarea>
+        <div class="bar"><button id="js-pin">貼り付けから読み込む</button></div>
+      </details></div>
+    <div><h3>自動の控え</h3>
+      <p class="hint">毎日最初に開いたときの状態を、この端末に7日分。</p>
+      <ul class="snl" id="snaps"></ul></div>
+    <div><h3>古いデータの整理</h3>
+      <p class="hint">指定日より前に終わった予定と、完了済みの課題を削除します。</p>
+      <div class="bar"><input type="date" id="cl-d" aria-label="この日より前を削除" class="wa"><button id="cl-go">この日より前を削除</button></div></div>
+  </div>
+</section>
+</section>
+</div>
+
+<div class="ov" id="ov"><form class="md" id="md" role="dialog" aria-modal="true" aria-labelledby="md-h"></form></div>
+<button class="fab" id="fab" type="button" aria-label="予定・課題を追加">＋</button>
+<div class="toast" id="toast" role="status"><span id="toast-t"></span><button id="undo">元に戻す</button></div>
+
+<script src="app.js?v=d2d457dc"></script>
+</body>
+</html>
