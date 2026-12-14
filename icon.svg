@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <polygon points="44,452 424,452 460,488 80,488" fill="#181a1f"/>
+  <polygon points="424,46 460,82 460,488 424,452" fill="#ded9cc"/>
+  <line x1="436" y1="58" x2="436" y2="464" stroke="#bdb6a7" stroke-width="4.5"/>
+  <line x1="448" y1="70" x2="448" y2="476" stroke="#bdb6a7" stroke-width="4.5"/>
+  <polygon points="128,452 424,452 453,481 157,481" fill="#e8e4d8"/>
+  <line x1="143" y1="467" x2="439" y2="467" stroke="#bdb6a7" stroke-width="4.5"/>
+  <rect x="44" y="46" width="380" height="406" fill="#f7f4ec"/>
+  <rect x="128" y="46" width="296" height="5" fill="#d8d3c6"/>
+  <rect x="44" y="46" width="84" height="406" fill="#25282e"/>
+  <polygon points="44,452 128,452 164,488 80,488" fill="#14161a"/>
+  <rect x="128" y="46" width="10" height="406" fill="#e2ddd0"/>
+  <polygon points="316,24 374,24 388,46 330,46" fill="#9a2210"/>
+  <path d="M330 46h58v156l-29-22-29 22Z" fill="#c43018"/>
+  <rect x="166" y="244" width="224" height="20" fill="#1c1e21"/>
+  <g fill="#858075">
+    <rect x="166" y="302" width="224" height="13"/>
+    <rect x="166" y="354" width="224" height="13"/>
+    <rect x="166" y="406" width="224" height="13"/>
+  </g>
+</svg>
