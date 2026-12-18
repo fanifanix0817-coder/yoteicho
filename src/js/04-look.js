@@ -39,6 +39,7 @@ const PAPER = {
     ink: ["#1f1d19", "#e8e3d8"],
     sub: ["#5c564a", "#a59e91"],
     line: ["#dcd5c6", "#302d26"],
+    "line-strong": ["#847e72", "#756f64"],
     soft: ["#eee9dd", "#1e1c17"],
   },
   contrast: {
@@ -46,6 +47,7 @@ const PAPER = {
     ink: ["#0f1012", "#f2f2ef"],
     sub: ["#2d3035", "#d4d6da"],
     line: ["#72767d", "#888c94"],
+    "line-strong": ["#575b63", "#9ca0a8"],
     soft: ["#ededeb", "#16181c"],
   },
 };
@@ -76,7 +78,7 @@ function applyLook() {
   r.style.fontSize = { s: "14.5px", l: "17.5px" }[loc("fs")] || "";
   /* 紙の色 */
   const P = PAPER[loc("paper")];
-  ["bg", "ink", "sub", "line", "soft"].forEach((k) => {
+  ["bg", "ink", "sub", "line", "line-strong", "soft"].forEach((k) => {
     if (P) r.style.setProperty("--" + k, "light-dark(" + P[k][0] + "," + P[k][1] + ")");
     else r.style.removeProperty("--" + k);
   });

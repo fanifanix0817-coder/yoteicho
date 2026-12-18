@@ -57,7 +57,7 @@ $("#md").addEventListener("click", (e) => {
   if (e.target.id === "f-del") del();
   if (e.target.id === "f-alt" && dlg.cur && dlg.cur.alt) {
     const f = dlg.cur.alt;
-    closeMd();
+    closeMd(true);
     f();
   }
   if (e.target.id === "f-skip" && dlg.cur) {
@@ -113,6 +113,8 @@ $("#md").addEventListener("click", (e) => {
           id: uid(),
           date: addD(v.date, 7),
           endDate: v.endDate ? addD(v.endDate, 7) : "",
+          until: v.repeat && v.until ? addD(v.until, 7) : v.until,
+          skip: [],
         }),
       );
       S.events.push(n);
@@ -133,6 +135,15 @@ $("#md").addEventListener("change", (e) => {
     const r = !!t.value;
     $("#f-edw").hidden = r;
     $("#f-uw").hidden = !r;
+    if ($("#f-exw")) $("#f-exw").hidden = r;
+    if (r && $("#f-exam")) $("#f-exam").checked = false;
+  }
+  if (t.id === "f-e24") {
+    const fe = $("#f-end");
+    if (fe) {
+      fe.disabled = t.checked;
+      fe.required = !t.checked;
+    }
   }
   if (t.id === "f-date") {
     ["f-edate", "f-until"].forEach((i) => {
@@ -153,7 +164,7 @@ $("#md").addEventListener("submit", (e) => {
   if (!dlg.cur || dlg.cur.kind === "search" || dlg.cur.kind === "info" || dlg.cur.view) return;
   if (dlg.cur.kind === "confirm") {
     const f = dlg.cur.fn;
-    closeMd();
+    closeMd(true);
     f();
     return;
   }
@@ -206,60 +217,27 @@ $("#md").addEventListener("submit", (e) => {
   }
   if (kind === "event") {
     const old = S.events.find((x) => x.id === id) || {};
-    const title = v("f-title"),
-      date = v("f-date"),
-      endDate = v("f-edate"),
-      repeat = v("f-rep"),
-      until = v("f-until"),
-      start = v("f-start"),
-      end = v("f-end");
-    if (!title) {
-      badField("f-title", "内容が空欄です。予定の内容を入力してください");
-      return;
-    }
-    if (!reD.test(date)) {
-      badField("f-date", "開始日の形式が正しくありません。日付を選び直してください");
-      return;
-    }
-    if (!repeat && endDate && (!reD.test(endDate) || endDate <= date)) {
-      badField("f-edate", "終了日は開始日より後の日にしてください");
-      return;
-    }
-    if (repeat && until && (!reD.test(until) || until < date)) {
-      badField("f-until", "くり返しの終わりは開始日以降にしてください");
-      return;
-    }
-    if (start && !reT.test(start)) {
-      badField("f-start", "開始時刻の形式が正しくありません");
-      return;
-    }
-    if (end && !reT.test(end)) {
-      badField("f-end", "終了時刻の形式が正しくありません");
-      return;
-    }
-    if (!start && end && (repeat || !(endDate > date))) {
-      badField("f-start", "終了時刻を入れるときは開始時刻も入力してください");
-      return;
-    }
-    if (start && end && start === end && (repeat || !(endDate > date))) {
-      badField("f-end", "終了時刻は開始時刻と異なる時刻にしてください（不要なら空欄にできます）");
+    const cand = {
+      id: id || uid(),
+      title: v("f-title"),
+      date: v("f-date"),
+      endDate: v("f-edate"),
+      repeat: v("f-rep"),
+      until: v("f-until"),
+      skip: old.skip || [],
+      start: v("f-start"),
+      end: v("f-end"),
+      note: v("f-note"),
+      imp: $("#f-imp").checked,
+      exam: !v("f-rep") && $("#f-exam").checked,
+    };
+    const err = validateEv(cand);
+    if (err) {
+      badField(err.fid, err.msg);
       return;
     }
     snap();
-    const o = fixEv({
-      id: id || uid(),
-      title,
-      date,
-      endDate,
-      repeat,
-      until,
-      skip: old.skip || [],
-      start,
-      end,
-      note: v("f-note"),
-      imp: $("#f-imp").checked,
-      exam: $("#f-exam").checked,
-    });
+    const o = fixEv(cand);
     const i = S.events.findIndex((x) => x.id === o.id);
     i < 0 ? S.events.push(o) : (S.events[i] = o);
   }
@@ -392,7 +370,7 @@ $("#md").addEventListener("submit", (e) => {
       badField("f-start", "開始時刻を入力してください");
       return;
     }
-    const end = rawEnd ? rawEnd : fromM(Math.min(toM(start) + (+cf("evLen") || 60), 1440));
+    const end = $("#f-e24")?.checked ? "24:00" : rawEnd ? rawEnd : fromM(Math.min(toM(start) + (+cf("evLen") || 60), 1440));
     if (!(end === "24:00" || reT.test(end)) || end <= start) {
       badField("f-end", "終了時刻は開始時刻より後にしてください");
       return;

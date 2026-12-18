@@ -38,7 +38,17 @@ const ovk = (ds, k) => ds + "|" + k;
 function inertAround(keep, on) {
   for (let n = keep; n && n.parentElement && n !== document.body; n = n.parentElement)
     for (const s of n.parentElement.children)
-      if (s !== n && !/^(SCRIPT|STYLE|TEMPLATE)$/.test(s.tagName) && s.id !== "toast") s.inert = on;
+      if (s !== n && !/^(SCRIPT|STYLE|TEMPLATE)$/.test(s.tagName)) s.inert = on;
+}
+/* テキスト・日時入力中や IME 変換中かどうか（自動同期や他タブ反映で入力中の内容を壊さないため） */
+function isEditingNow(ignoreSel) {
+  if (view.lComp || view.imeComp) return true;
+  const ae = document.activeElement;
+  if (!(ae instanceof Element)) return false;
+  if (ignoreSel && ae.matches(ignoreSel)) return false;
+  return ae.matches(
+    'input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]), textarea, select, [contenteditable="true"], [contenteditable=""]',
+  );
 }
 /* 画面の状態（どの日・週・月を見ているか、一覧の操作中か）。ファイルをまたいで使うものはここにまとめる */
 const view = {
@@ -56,6 +66,7 @@ const view = {
   ltDown: false /* 一覧：押している最中か（その間は作り直さない） */,
   ltPend: false /* 一覧：作り直しを待っているか */,
   lComp: false /* 一覧：絞り込みで日本語を変換中か */,
+  imeComp: false /* 全体：日本語などを変換中か */,
   lqT: null /* 一覧：絞り込みの待ちタイマー */,
   lMax: 150 /* 一覧：一度に作る行の上限 */,
   lEdit: false /* 一覧：一括編集モードか（既定は閲覧表示） */,
@@ -63,6 +74,7 @@ const view = {
 /* ダイアログの状態 */
 const dlg = {
   cur: null /* 開いているダイアログの中身（なければ null） */,
+  stack: [] /* 確認や子ダイアログを開く前に退避した直前のダイアログ状態 */,
   lastF: null /* 開く前にフォーカスがあった要素（閉じたら戻す） */,
   tt: null /* 下の知らせを消すタイマー */,
 };

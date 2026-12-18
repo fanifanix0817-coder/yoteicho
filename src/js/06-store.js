@@ -116,6 +116,8 @@ const store = {
   undoBuf: null /* 元に戻すための直前の状態 */,
   undoArm: false /* 直後の save() では元に戻すを消さない */,
   ndT: null /* 締切通知を確かめるまでの待ちタイマー */,
+  futureLock: false /* この版より新しいデータを読んだため自動上書きを抑止中か */,
+  pendStorage: null /* 編集中のため保留した他タブからの最新データ */,
 };
 /* ヘッダーの同期状態は平常時は黙り、同期中・エラー・競合など注意が必要なときだけ静かに出す */
 const setSync = (t, state) => {
@@ -181,8 +183,11 @@ function localLoad() {
         Array.isArray(j.exam) ||
         isObj(j.swap) ||
         Array.isArray(j.periods))
-    )
-      S = norm(j);
+    ) {
+      const loaded = norm(j);
+      store.futureLock = !!loaded.futureV;
+      S = loaded;
+    }
   } catch (e) {}
 }
 /* 読み込んだデータの日付は形だけ確かめる（実在しない日でも捨てずに残し、画面で直せるようにする） */
@@ -191,12 +196,25 @@ const isObj = (x) => !!x && typeof x === "object" && !Array.isArray(x);
 const BADK = new Set(["__proto__", "constructor", "prototype"]);
 const hasOwn = (o, k) => !!o && Object.prototype.hasOwnProperty.call(o, k);
 const safeKey = (k) => typeof k === "string" && !!k && !BADK.has(k);
+const cleanVal = (v) => {
+  if (Array.isArray(v)) return v.map(cleanVal);
+  if (!isObj(v)) return v;
+  const r = {};
+  for (const k of Object.keys(v)) if (!BADK.has(k)) r[k] = cleanVal(v[k]);
+  return r;
+};
 const safeRec = (x, ok, clone) => {
   const r = {};
   if (!isObj(x)) return r;
   for (const k of Object.keys(x))
-    if (!BADK.has(k) && (!ok || ok(k, x[k]))) r[k] = clone && isObj(x[k]) ? Object.assign({}, x[k]) : x[k];
+    if (!BADK.has(k) && (!ok || ok(k, x[k]))) r[k] = clone ? cleanVal(x[k]) : x[k];
   return r;
+};
+const safeStr = (s, fb = "") =>
+  typeof s === "string" ? s : typeof s === "number" && Number.isFinite(s) ? String(s) : fb;
+const nonNegInt = (v) => {
+  const n = Math.floor(Number(v));
+  return Number.isFinite(n) && n >= 0 ? n : 0;
 };
 const safeCol = (c) => (/^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(String(c || "")) ? String(c) : COLS[0]);
 const reSlot = /^(?:mon|tue|wed|thu|fri|sat|sun)-\d+$/;
@@ -205,15 +223,18 @@ function norm(j) {
   j = isObj(j) ? j : {};
   migNote = null;
   /* 版のないデータ：時間割を持っていれば v2 時代のもの、何もなければ（初めて開いたとき）今の版 */
-  const from = +j.v || (Array.isArray(j.terms) || isObj(j.classes) ? 2 : DATA_V);
+  const rawV = +j.v || 0,
+    isFuture = rawV > DATA_V,
+    from = rawV || (Array.isArray(j.terms) || isObj(j.classes) ? 2 : DATA_V);
   const o = {
-    v: DATA_V,
-    updatedAt: +j.updatedAt || 0,
+    v: isFuture ? rawV : DATA_V,
+    updatedAt: Number.isFinite(+j.updatedAt) && +j.updatedAt > 0 ? +j.updatedAt : 0,
     periods: Array.isArray(j.periods) && j.periods.length ? j.periods : P0.map(([s, e]) => ({ s, e })),
     tasks: Array.isArray(j.tasks) ? j.tasks : [],
     events: Array.isArray(j.events) ? j.events : [],
-    applied: Array.isArray(j.applied) ? j.applied.slice() : [],
+    applied: Array.isArray(j.applied) ? j.applied.filter((x) => typeof x === "string") : [],
   };
+  if (isFuture) o.futureV = true;
   if (Array.isArray(j.terms)) {
     o.terms = j.terms;
     o.off = isObj(j.off) ? j.off : {};
@@ -241,49 +262,91 @@ function norm(j) {
       o.migrated = true;
   }
   /* この日だけの授業の変更（休講・教室）と、科目ごとの出欠 */
-  o.cfg = safeRec(j.cfg);
-  o.ovr = safeRec(j.ovr, (k, v) => reOvr.test(k) && isObj(v), true);
-  o.att = safeRec(j.att, (k, v) => isObj(v), true);
-  /* 壊れた項目で描画全体が止まらないよう、日付のない項目は落とし、ID・時刻の書式をそろえる（元の引数は書き換えない） */
-  const normId = (id) => (id != null && String(id).trim() ? String(id) : uid());
-  const normStr = (s, fb) => (s != null && String(s) ? String(s) : fb);
+  o.cfg = safeRec(
+    j.cfg,
+    (k, v) =>
+      typeof v === "string" || typeof v === "boolean" || (typeof v === "number" && Number.isFinite(v)),
+  );
+  o.ovr = {};
+  if (isObj(j.ovr)) {
+    for (const k of Object.keys(j.ovr)) {
+      if (BADK.has(k) || !reOvr.test(k) || !isObj(j.ovr[k])) continue;
+      const ov = {};
+      if (j.ovr[k].cancel === true || j.ovr[k].cancel === "true" || j.ovr[k].cancel === 1) ov.cancel = true;
+      const rm = safeStr(j.ovr[k].room).trim();
+      if (rm) ov.room = rm;
+      if (Object.keys(ov).length) o.ovr[k] = ov;
+    }
+  }
+  o.att = {};
+  if (isObj(j.att)) {
+    for (const k of Object.keys(j.att)) {
+      if (BADK.has(k) || !isObj(j.att[k])) continue;
+      const r = { a: nonNegInt(j.att[k].a), l: nonNegInt(j.att[k].l) },
+        mx = nonNegInt(j.att[k].max);
+      if (mx > 0) r.max = mx;
+      o.att[k] = r;
+    }
+  }
+  /* 壊れた項目で描画全体が止まらないよう、日付のない項目は落とし、ID の重複・時刻の書式をそろえる（元の引数は書き換えない） */
+  const uniqId = (rawId, seen, prefix = "", noPipe = false) => {
+    const s = safeStr(rawId).trim();
+    let id = !s || (noPipe && s.includes("|")) || seen.has(s) ? prefix + uid() : s;
+    while (seen.has(id)) id = prefix + uid();
+    seen.add(id);
+    return id;
+  };
+  const normStr = (s, fb) => {
+    const v = safeStr(s);
+    return v ? v : fb;
+  };
   const toBool = (v) => v === true || v === "true" || v === 1;
+  const seenTk = new Set();
   o.tasks = o.tasks
     .filter((t) => isObj(t) && isYmd(t.due || ""))
     .map((src) => {
-      const t = Object.assign({}, src);
-      t.id = normId(t.id);
+      const t = cleanVal(src);
+      t.id = uniqId(t.id, seenTk);
       t.title = normStr(t.title, "（無題）");
+      t.course = safeStr(t.course);
+      t.note = safeStr(t.note);
+      t.status = t.status === "doing" ? "doing" : "";
       t.done = toBool(t.done);
       if (!reT.test(t.time || "")) t.time = "23:59";
       if (t.plan && !isYmd(t.plan)) t.plan = "";
+      else t.plan = safeStr(t.plan);
       return t;
     });
+  const seenEv = new Set();
   o.events = o.events
     .filter((e) => isObj(e) && isYmd(e.date || ""))
     .map((src) => {
-      const e = Object.assign({}, src);
-      e.id = normId(e.id);
+      const e = cleanVal(src);
+      e.id = uniqId(e.id, seenEv);
       e.title = normStr(e.title, "（無題）");
+      e.note = safeStr(e.note);
       e.imp = toBool(e.imp);
       if (e.exam !== undefined && e.exam !== null) e.exam = toBool(e.exam);
       return fixEv(e);
     });
   o.periods = o.periods
-    .filter((p) => isObj(p) && reT.test(p.s || "") && reT.test(p.e || ""))
+    .filter((p) => isObj(p) && reT.test(p.s || "") && reT.test(p.e || "") && p.s < p.e)
     .map((p) => ({ s: p.s, e: p.e }));
   if (!o.periods.length) o.periods = P0.map(([s, e]) => ({ s, e }));
+  const seenTm = new Set();
   o.terms = o.terms
     .filter((t) => isObj(t) && isYmd(t.start || "") && isYmd(t.end || ""))
     .map((src) => {
-      const t = Object.assign({}, src);
+      const t = cleanVal(src);
       if (t.start > t.end) [t.start, t.end] = [t.end, t.start];
-      const tid = t.id != null ? String(t.id) : "";
-      t.id = !tid || tid.includes("|") ? "t" + uid() : tid;
+      t.id = uniqId(t.id, seenTm, "t", true);
       t.name = normStr(t.name, "Q");
       t.classes = safeRec(t.classes, (k, v) => reSlot.test(k) && isObj(v), true);
       Object.values(t.classes).forEach((c) => {
-        if (c.name != null) c.name = String(c.name);
+        c.name = safeStr(c.name);
+        if (c.room !== undefined) c.room = safeStr(c.room);
+        if (c.teacher !== undefined) c.teacher = safeStr(c.teacher);
+        if (c.memo !== undefined) c.memo = safeStr(c.memo);
         c.color = safeCol(c.color);
       });
       return t;
@@ -292,35 +355,33 @@ function norm(j) {
   o.exam = [...new Set((Array.isArray(o.exam) ? o.exam : []).filter((d) => isYmd(d)))];
   o.swap = safeRec(o.swap, (k, v) => isYmd(k) && DAYS.includes(v));
   const reOptCol = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
+  const seenSc = new Set();
   o.schedules = (Array.isArray(j.schedules) ? j.schedules : [])
     .filter((sc) => isObj(sc) && isYmd(sc.start || "") && isYmd(sc.end || ""))
     .map((src) => {
       const sc = {
-        id: (() => {
-          const sid = src.id != null ? String(src.id).trim() : "";
-          return !sid || sid.includes("|") ? "sc" + uid() : sid;
-        })(),
+        id: uniqId(src.id, seenSc, "sc", true),
         name: normStr(src.name, "イベント"),
         start: src.start,
         end: src.end,
         items: [],
       };
       if (sc.start > sc.end) [sc.start, sc.end] = [sc.end, sc.start];
+      const seenIt = new Set();
       sc.items = (Array.isArray(src.items) ? src.items : [])
         .filter((it) => isObj(it) && isYmd(it.date || "") && reT.test(it.start || ""))
         .map((itSrc) => {
-          const rawId = itSrc.id != null ? String(itSrc.id).trim() : "";
-          const endRaw = String(itSrc.end || "");
+          const endRaw = safeStr(itSrc.end);
           const end = endRaw === "24:00" || reT.test(endRaw) ? endRaw : "";
-          const col = reOptCol.test(String(itSrc.color || "")) ? String(itSrc.color) : "";
+          const col = reOptCol.test(safeStr(itSrc.color)) ? safeStr(itSrc.color) : "";
           return {
-            id: !rawId || rawId.includes("|") ? "si" + uid() : rawId,
+            id: uniqId(itSrc.id, seenIt, "si", true),
             date: itSrc.date,
             start: itSrc.start,
             end,
             title: normStr(itSrc.title, "（無題）"),
-            place: itSrc.place != null ? String(itSrc.place) : "",
-            note: itSrc.note != null ? String(itSrc.note) : "",
+            place: safeStr(itSrc.place),
+            note: safeStr(itSrc.note),
             color: col,
           };
         });
@@ -339,6 +400,10 @@ function snap() {
   store.undoArm = true;
 }
 function save() {
+  if (store.futureLock || (+S.v || 0) > DATA_V) {
+    setSync("新しい版のデータのため自動保存を停止しています。ページを再読み込みしてください", "err");
+    return;
+  }
   if (store.undoArm) store.undoArm = false;
   else if (store.undoBuf) {
     store.undoBuf = null;
@@ -351,7 +416,7 @@ function save() {
       gPush(false);
     }, 4000);
   }
-  S.updatedAt = Date.now();
+  S.updatedAt = Math.max(Date.now(), (S.updatedAt || 0) + 1);
   localSave();
   render();
   notifySoon();
@@ -361,6 +426,24 @@ function save() {
       : "この端末に保存できませんでした（容量の上限かプライベートモード）。JSONを書き出してください",
     store.lsOk ? "ok" : "err",
   );
+}
+/* 編集中のため保留していた他タブからの更新を反映する */
+function applyPendStorage() {
+  if (!store.pendStorage) return;
+  const j = store.pendStorage;
+  store.pendStorage = null;
+  if ((+j.v || 0) > DATA_V) {
+    setSync("新しい版で保存されたデータです。ページを再読み込みしてください", "err");
+    return;
+  }
+  if ((+j.updatedAt || 0) <= (S.updatedAt || 0)) return;
+  S = norm(j);
+  delete S.migrated;
+  store.futureLock = !!S.futureV;
+  store.undoBuf = null;
+  $("#undo").hidden = true;
+  render();
+  setSync("ほかのタブの変更を読み込みました", "busy");
 }
 /* タブを閉じる・別のアプリへ切り替えるときは、待ち時間を待たずにすぐ送る */
 function flushNow() {
@@ -379,12 +462,17 @@ addEventListener("storage", (e) => {
   if (e.key !== LK || !e.newValue) return;
   try {
     const j = JSON.parse(e.newValue);
+    if ((+j.v || 0) > DATA_V) {
+      setSync("新しい版で保存されたデータです。ページを再読み込みしてください", "err");
+      return;
+    }
     if ((+j.updatedAt || 0) <= (S.updatedAt || 0)) return;
-    S = norm(j);
-    delete S.migrated;
-    store.undoBuf = null;
-    $("#undo").hidden = true;
-    render();
-    setSync("ほかのタブの変更を読み込みました", "busy");
+    if (dlg.cur || isEditingNow()) {
+      store.pendStorage = j;
+      setSync("ほかのタブで更新されました（編集後に反映）", "busy");
+      return;
+    }
+    store.pendStorage = j;
+    applyPendStorage();
   } catch (x) {}
 });

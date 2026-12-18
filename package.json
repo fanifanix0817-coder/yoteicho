@@ -7,9 +7,9 @@
   },
   "scripts": {
     "build": "node build.js",
-    "test": "node build.js && TZ=Asia/Tokyo node tests/test.js",
+    "test": "node build.js && node tests/run-with-tz.js tests/test.js",
     "check": "node build.js && tsc -p tsconfig.json",
-    "e2e": "node build.js && TZ=Asia/Tokyo node tests/e2e.js"
+    "e2e": "node build.js && node tests/run-with-tz.js tests/e2e.js"
   },
   "devDependencies": {
     "jsdom": "^31.0.1",

@@ -10,6 +10,7 @@
   --sub: light-dark(#575b63, #9ca0a8);
   --line: light-dark(#d4d6da, #2e323a);
   --line-s: light-dark(#e9ebee, #1f2228);
+  --line-strong: light-dark(#7f848d, #6b707a);
   --soft: light-dark(#f1f2f0, #1a1d22);
   --shu: light-dark(#c43018, #ff6b52);
   --shu-bg: light-dark(#faeeeb, #2c1714);
@@ -220,7 +221,7 @@ input,
 select,
 textarea {
   font-size: 0.9rem;
-  border: 1px solid var(--line);
+  border: 1px solid var(--line-strong);
   background: var(--bg);
   padding: 5px 9px;
   width: 100%;
@@ -2785,6 +2786,23 @@ body.cmp .vt {
 }
 
 @media print {
+  :root,
+  :root[data-theme],
+  :root[data-scheme] {
+    color-scheme: light !important;
+    --bg: #fff !important;
+    --ink: #000 !important;
+    --sub: #333 !important;
+    --line: #999 !important;
+    --line-s: #ccc !important;
+    --line-strong: #555 !important;
+    --soft: #f2f2f2 !important;
+    --shu: #b02010 !important;
+    --shu-bg: #f7eae8 !important;
+    --sat: #1a4080 !important;
+    --pri: #000 !important;
+    --pri-fg: #fff !important;
+  }
   .fab,
   .theme-tg,
   nav,
@@ -2801,10 +2819,11 @@ body.cmp .vt {
   .seg {
     display: none !important;
   }
+  html,
   body {
     font-size: 11px;
-    background: #fff;
-    color: #000;
+    background: #fff !important;
+    color: #000 !important;
   }
   .wrap {
     padding: 0;

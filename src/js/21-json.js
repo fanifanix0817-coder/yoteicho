@@ -39,6 +39,10 @@ function importJSON(text) {
     toast("予定帳のデータではないようです", false);
     return;
   }
+  if ((+j.v || 0) > DATA_V) {
+    toast("新しい形式のデータ（v" + j.v + "）のため読み込めません。ページを再読み込みしてください", false);
+    return;
+  }
   const n = norm(j);
   delete n.migrated;
   ask(

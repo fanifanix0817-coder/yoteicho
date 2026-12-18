@@ -10,6 +10,35 @@ function evOn(e, ds) {
   }
   return e.date <= ds && ds <= evEnd(e);
 }
+const MAX_EV_DAYS = 400;
+/* 予定の入力検証（モーダルと一覧のその場編集で共通） */
+function validateEv(o) {
+  const title = String(o.title || "").trim(),
+    date = String(o.date || ""),
+    endDate = String(o.endDate || ""),
+    repeat = String(o.repeat || ""),
+    until = String(o.until || ""),
+    start = String(o.start || ""),
+    end = String(o.end || "");
+  if (!title) return { field: "title", fid: "f-title", msg: "内容が空欄です。予定の内容を入力してください" };
+  if (!reD.test(date)) return { field: "date", fid: "f-date", msg: "開始日の形式が正しくありません。日付を選び直してください" };
+  if (!repeat && endDate) {
+    if (!reD.test(endDate) || endDate <= date)
+      return { field: "endDate", fid: "f-edate", msg: "終了日は開始日より後の日にしてください" };
+    const span = Math.round((pd(endDate).getTime() - pd(date).getTime()) / 864e5) + 1;
+    if (span > MAX_EV_DAYS)
+      return { field: "endDate", fid: "f-edate", msg: "複数日の予定は" + MAX_EV_DAYS + "日以内にしてください" };
+  }
+  if (repeat && until && (!reD.test(until) || until < date))
+    return { field: "until", fid: "f-until", msg: "くり返しの終わりは開始日以降にしてください" };
+  if (start && !reT.test(start)) return { field: "start", fid: "f-start", msg: "開始時刻の形式が正しくありません" };
+  if (end && !reT.test(end)) return { field: "end", fid: "f-end", msg: "終了時刻の形式が正しくありません" };
+  if (!start && end && (repeat || !(endDate > date)))
+    return { field: "start", fid: "f-start", msg: "終了時刻を入れるときは開始時刻も入力してください" };
+  if (start && end && start === end && (repeat || !(endDate > date)))
+    return { field: "end", fid: "f-end", msg: "終了時刻は開始時刻と異なる時刻にしてください（不要なら空欄にできます）" };
+  return null;
+}
 /* 予定の整合性をそろえる（モーダル・一覧・読み込みのすべてがここを通る） */
 function fixEv(o) {
   if (!REP[o.repeat]) o.repeat = "";
@@ -17,8 +46,13 @@ function fixEv(o) {
     o.endDate = "";
     if (o.until && !(reD.test(o.until) && o.until >= o.date)) o.until = "";
     o.skip = (Array.isArray(o.skip) ? o.skip : []).filter((d) => typeof d === "string" && reD.test(d) && d >= o.date);
+    o.exam = false;
   } else {
     if (!(reD.test(o.endDate || "") && o.endDate > o.date)) o.endDate = "";
+    else {
+      const maxEnd = addD(o.date, MAX_EV_DAYS - 1);
+      if (o.endDate > maxEnd) o.endDate = maxEnd;
+    }
     delete o.until;
     delete o.skip;
   }
@@ -38,7 +72,7 @@ const isExam = (e) => (e.exam !== undefined && e.exam !== null ? !!e.exam : /^�
 const evDays = (e) => {
   const a = [],
     end = evEnd(e);
-  for (let d = e.date, n = 0; d <= end && n < 400; d = addD(d, 1), n++) a.push(d);
+  for (let d = e.date, n = 0; d <= end && n < MAX_EV_DAYS; d = addD(d, 1), n++) a.push(d);
   return a;
 };
 /* 試験の日：試験にした予定のある日。複数日の試験は2日目以降も試験日 */

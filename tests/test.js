@@ -174,9 +174,14 @@ setTimeout(async () => {
     T.openMd("task", "tdt");
     doc.querySelector("#f-done").click();
     const afterDone = [T.S.tasks[1].done, !!doc.querySelector("#toast").inert];
-    doc.querySelector("#undo").click();
-    eq("モーダル完了→トースト元に戻す", [afterDone, T.S.tasks[1].done], [[true, false], false]);
     T.closeMd();
+    const afterCloseInert = !!doc.querySelector("#toast").inert;
+    doc.querySelector("#undo").click();
+    eq("モーダル表示中はトーストもinertで閉じ込め、閉じた後に元に戻せる", [afterDone, afterCloseInert, T.S.tasks[1].done], [
+      [true, true],
+      false,
+      false,
+    ]);
     T.S.tasks = savedT;
   }
 
@@ -658,6 +663,229 @@ setTimeout(async () => {
       true,
       true,
     ]);
+
+    // 10. 今回のレビュー指摘 1〜14 の回帰テスト
+    // 10-1. 授業編集モーダル内の課題ボタン・課題行遷移と確認キャンセルでの未保存入力保護
+    T.S = T.norm({
+      v: T.DATA_V,
+      terms: [
+        {
+          id: "t1",
+          name: "Q1",
+          start: "2026-10-01",
+          end: "2026-12-31",
+          classes: { "mon-1": { name: "解析学", room: "101", teacher: "山田", memo: "", color: "#2f6fd6" } },
+        },
+      ],
+      tasks: [{ id: "ct1", title: "解析レポート", course: "解析学", due: "2026-12-10", time: "23:59", done: false }],
+      schedules: [
+        {
+          id: "sc1",
+          name: "合宿",
+          start: "2026-12-10",
+          end: "2026-12-12",
+          items: [{ id: "si1", date: "2026-12-10", start: "22:00", end: "24:00", title: "夜企画" }],
+        },
+      ],
+    });
+    T.openMd("class", "t1|mon-1", null, { edit: true });
+    doc.querySelector("#f-room").value = "変更中202";
+    doc.querySelector("#f-memo").value = "電卓持参";
+    doc.querySelector('#md [data-new="task"]').click();
+    const openedSubTask = doc.querySelector("#md-h").textContent.includes("課題を追加");
+    doc.querySelector("#f-x").click();
+    const restoredAfterNew = [doc.querySelector("#f-room")?.value, doc.querySelector("#f-memo")?.value];
+    doc.querySelector('#md [data-k="task"][data-id="ct1"]').click();
+    doc.querySelector("#f-x").click();
+    const restoredAfterView = [doc.querySelector("#f-room")?.value, doc.querySelector("#f-memo")?.value];
+    T.closeMd(true);
+    // タイムスケジュールイベント削除の確認キャンセルで編集中の名前が戻る
+    T.openMd("sched-event", "sc1", null, { edit: true });
+    doc.querySelector("#f-title").value = "合宿（編集中）";
+    doc.querySelector("#f-del").click();
+    const confirmShown = doc.querySelector("#md-h").textContent.includes("削除しますか");
+    doc.querySelector("#f-x").click();
+    const restoredSchedEv = doc.querySelector("#f-title")?.value;
+    T.closeMd(true);
+    eq("モーダル子遷移・削除確認キャンセルで未保存入力が保持される", [
+      openedSubTask,
+      restoredAfterNew,
+      restoredAfterView,
+      confirmShown,
+      restoredSchedEv,
+    ], [true, ["変更中202", "電卓持参"], ["変更中202", "電卓持参"], true, "合宿（編集中）"]);
+
+    // 10-2. タイムスケジュール項目の 24:00 が編集保存で 23:59 に丸められない
+    T.openMd("sched-item", "sc1|si1", null, { edit: true });
+    const e24Checked = !!doc.querySelector("#f-e24")?.checked;
+    doc.querySelector("#md").dispatchEvent(new dom.window.Event("submit", { cancelable: true }));
+    const kept24 = T.S.schedules[0].items[0].end;
+    eq("タイムスケジュール終了時刻24:00が編集保存で保持される", [e24Checked, kept24], [true, "24:00"]);
+
+    // 10-3. 一覧のその場編集で開始時刻=終了時刻・開始空で終了時刻のみを拒否（モーダルと統一）
+    T.S = T.norm({
+      v: T.DATA_V,
+      events: [
+        { id: "le1", title: "会議", date: "2026-12-05", start: "10:00", end: "11:00" },
+        { id: "le2", title: "終日予定", date: "2026-12-06", start: "", end: "" },
+      ],
+    });
+    dom.window.location.hash = "#list";
+    T.route();
+    doc.querySelector("#l-edit").click();
+    const le1End = doc.querySelector('#lt tr[data-id="le1"] [data-f="e"]');
+    le1End.value = "10:00";
+    le1End.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
+    const le2End = doc.querySelector('#lt tr[data-id="le2"] [data-f="e"]');
+    le2End.value = "15:00";
+    le2End.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
+    eq("一覧編集でも開始=終了・開始空の終了時刻を拒否", [
+      T.S.events.find((e) => e.id === "le1").end,
+      le1End.value,
+      T.S.events.find((e) => e.id === "le2").end,
+      le2End.value,
+    ], ["11:00", "11:00", "", ""]);
+    doc.querySelector("#l-edit").click();
+
+    // 10-4. 初回Gist接続で期間変更のみのクオーターは空判定されず、真に空の手動取り込みではundoを出さない
+    T.S = T.norm({});
+    T.S.terms[0].start = "2026-04-01";
+    T.S.terms[0].end = "2026-06-30";
+    const emptyAfterPeriodEdit = T.gLocalEmpty();
+    T.gset({ tok: "tok1", id: "g1", base: 0, auto: true });
+    dom.window.fetch = async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        updated_at: "2026-12-02T01:55:00Z",
+        files: {
+          "yoteicho.json": {
+            content: JSON.stringify({
+              v: T.DATA_V,
+              updatedAt: 9999,
+              events: [{ id: "remPer", title: "リモート予定", date: "2026-12-05" }],
+              tasks: [],
+            }),
+          },
+        },
+      }),
+    });
+    await T.gPull(true);
+    const keptEditedPeriod = T.S.terms[0].start === "2026-04-01" && !T.S.events.some((e) => e.id === "remPer");
+    // 真に空のローカルで手動取り込みすると undo ボタンは非表示（無反応ボタンを出さない）
+    T.S = T.norm({});
+    T.gset({ tok: "tok1", id: "g1", base: 0, auto: false });
+    await T.gPull(false);
+    const undoHiddenOnFirstEmpty = doc.querySelector("#undo").hidden === true && T.S.events.some((e) => e.id === "remPer");
+    eq("クオーター期間変更は非空判定・初回空取り込みで無反応undoを出さない", [
+      emptyAfterPeriodEdit,
+      keptEditedPeriod,
+      undoHiddenOnFirstEmpty,
+    ], [false, true, true]);
+
+    // 10-5. 未来版データの保持と読み込み拒否・単調増加updatedAt・入力中の自動pull抑止
+    const futureNorm = T.norm({ v: T.DATA_V + 1, updatedAt: 500, events: [{ id: "fe1", title: "未来", date: "2026-12-05" }] });
+    T.S = T.norm({ v: T.DATA_V, updatedAt: 100, events: [{ id: "cur1", title: "現在", date: "2026-12-05" }] });
+    T.importJSON(JSON.stringify({ v: T.DATA_V + 1, events: [{ id: "fe2", title: "未来JSON", date: "2026-12-05" }], tasks: [] }));
+    const rejectedFutureJson = !T.S.events.some((e) => e.id === "fe2") && !doc.querySelector("#ov").classList.contains("on");
+    T.gset({ tok: "tok1", id: "g1", base: 100, auto: true });
+    dom.window.fetch = async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        files: {
+          "yoteicho.json": {
+            content: JSON.stringify({
+              v: T.DATA_V + 1,
+              updatedAt: 99999,
+              events: [{ id: "fe3", title: "未来Gist", date: "2026-12-05" }],
+              tasks: [],
+            }),
+          },
+        },
+      }),
+    });
+    await T.gPull(false);
+    const rejectedFutureGist = !T.S.events.some((e) => e.id === "fe3");
+    // updatedAt の単調増加（同一ミリ秒でも必ず増える）
+    T.S.updatedAt = Date.now() + 100000;
+    const prevU = T.S.updatedAt;
+    T.save();
+    const monotonicUpd = T.S.updatedAt > prevU;
+    // 入力欄にフォーカス中の自動pull抑止
+    const inp = doc.querySelector("#lq");
+    inp.focus();
+    const editingDetected = T.isEditingNow();
+    inp.blur();
+    T.gset({ tok: "", id: "", base: 0, baseSrv: "", auto: false });
+    eq("未来版保護・単調増加updatedAt・入力中検出", [
+      futureNorm.v === T.DATA_V + 1 && futureNorm.futureV === true,
+      rejectedFutureJson,
+      rejectedFutureGist,
+      monotonicUpd,
+      editingDetected,
+    ], [true, true, true, true, true]);
+
+    // 10-6. 繰り返し予定の複製で until も 7 日ずれ skip を引き継がない・400日上限・繰り返し試験禁止
+    T.S = T.norm({
+      v: T.DATA_V,
+      events: [
+        {
+          id: "rep1",
+          title: "ゼミ",
+          date: "2026-12-01",
+          repeat: "weekly",
+          until: "2026-12-07",
+          skip: ["2026-12-08"],
+        },
+      ],
+    });
+    T.openMd("event", "rep1", null, { edit: true });
+    const dupBtn = doc.createElement("button");
+    dupBtn.id = "f-dup";
+    doc.querySelector("#md").appendChild(dupBtn);
+    dupBtn.click();
+    const dupEv = T.S.events.find((e) => e.id !== "rep1");
+    const longErr = T.validateEv({ title: "超長期", date: "2026-01-01", endDate: "2028-01-01" });
+    const repExamFixed = T.fixEv({ title: "試験：毎週", date: "2026-12-01", repeat: "weekly", exam: true });
+    eq("繰り返し複製until追従とskip初期化・400日上限・繰り返し試験無効", [
+      dupEv && dupEv.date === "2026-12-08" && dupEv.until === "2026-12-14" && Array.isArray(dupEv.skip) && dupEv.skip.length === 0,
+      !!longErr && longErr.field === "endDate",
+      repExamFixed.exam === false && T.isExam(repExamFixed) === false,
+    ], [true, true, true]);
+
+    // 10-7. norm() の重複ID解消・不正periods除外・cfg/ovr/att正規化・CSSの印刷ライト化と入力枠コントラスト・アイコン個別ハッシュ
+    const dirtyNorm = T.norm({
+      v: T.DATA_V,
+      tasks: [
+        { id: "dup", title: "A", due: "2026-12-03", course: { bad: 1 } },
+        { id: "dup", title: "B", due: "2026-12-04" },
+      ],
+      events: [
+        { id: "de", title: "E1", date: "2026-12-03" },
+        { id: "de", title: "E2", date: "2026-12-04" },
+      ],
+      periods: [
+        { s: "10:00", e: "09:00" },
+        { s: "09:00", e: "10:30" },
+      ],
+      cfg: { accent: "shu", badObj: { x: 1 } },
+      ovr: { "2026-12-02|mon-1": { cancel: true, room: { bad: 1 } } },
+      att: { 英語: { a: -3, l: "2", max: "abc" } },
+    });
+    const htmlBuilt = fs.readFileSync(path.join(dir, "index.html"), "utf8");
+    const svgHashMatch = htmlBuilt.match(/icon\.svg\?v=([0-9a-f]+)/);
+    const pngHashMatch = htmlBuilt.match(/icon-192\.png\?v=([0-9a-f]+)/);
+    eq("norm堅牢性（重複ID・periods・型正規化）・印刷CSS・入力枠変数・アイコン個別ハッシュ", [
+      new Set(dirtyNorm.tasks.map((t) => t.id)).size === 2 && dirtyNorm.tasks[0].course === "",
+      new Set(dirtyNorm.events.map((e) => e.id)).size === 2,
+      dirtyNorm.periods.length === 1 && dirtyNorm.periods[0].s === "09:00",
+      dirtyNorm.cfg.accent === "shu" && !("badObj" in dirtyNorm.cfg),
+      dirtyNorm.ovr["2026-12-02|mon-1"].cancel === true && !("room" in dirtyNorm.ovr["2026-12-02|mon-1"]),
+      dirtyNorm.att["英語"].a === 0 && dirtyNorm.att["英語"].l === 2 && !("max" in dirtyNorm.att["英語"]),
+      cssText.includes("--line-strong:") && /@media print[\s\S]*color-scheme:\s*light\s*!important/.test(cssText),
+      !!svgHashMatch && !!pngHashMatch && svgHashMatch[1] !== pngHashMatch[1],
+    ], [true, true, true, true, true, true, true, true]);
 
     T.S = T.norm(savedS);
     dom.window.location.hash = "#today";

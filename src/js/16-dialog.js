@@ -36,8 +36,10 @@ const eventForm = (o, ex) =>
     o.start
   }"></div><div><label for="f-end">終了時刻</label><input id="f-end" type="time" value="${
     o.end
-  }"></div></div><label for="f-rep">くり返し</label><select id="f-rep"><option value="">なし</option><option value="weekly">毎週</option><option value="biweekly">隔週</option></select><label class="lp"><input type="checkbox" id="f-exam"${
-    ex && isExam(ex) ? raw(" checked") : ""
+  }"></div></div><label for="f-rep">くり返し</label><select id="f-rep"><option value="">なし</option><option value="weekly">毎週</option><option value="biweekly">隔週</option></select><label class="lp" id="f-exw"${
+    o.repeat ? raw(" hidden") : ""
+  }><input type="checkbox" id="f-exam"${
+    !o.repeat && ex && isExam(ex) ? raw(" checked") : ""
   }> 試験<small class="lps">授業を休みにする</small></label><label class="lp"><input type="checkbox" id="f-imp"${
     o.imp ? raw(" checked") : ""
   }> 大事な予定<small class="lps">今日の画面に残り日数を表示</small></label><label for="f-note">場所・メモ</label><textarea id="f-note" rows="2" placeholder="URLを入れるとリンクになります">${o.note}</textarea>`;
@@ -55,10 +57,73 @@ const classForm = (o, used) =>
   )}</div><p class="hint">同じ科目名の授業も同じ色になります。点の付いた色は、このクオーターのほかの科目が使っています。</p>`;
 /* タイムスケジュール項目の入力欄 */
 const schedItemForm = (o) =>
-  html`<label for="f-title">内容<span class="req">必須</span></label><input id="f-title" required value="${o.title}"><div class="row2"><div><label for="f-date">日付<span class="req">必須</span></label><input id="f-date" type="date" required value="${o.date}"></div><div><label for="f-place">場所</label><input id="f-place" value="${o.place}" placeholder="会場・部屋など"></div></div><div class="row2"><div><label for="f-start">開始時刻<span class="req">必須</span></label><input id="f-start" type="time" required value="${o.start}"></div><div><label for="f-end">終了時刻<span class="req">必須</span></label><input id="f-end" type="time" required value="${o.end}"></div></div><label for="f-note">メモ</label><textarea id="f-note" rows="2" placeholder="持ち物やURLなど（URLはリンクになります）">${o.note}</textarea><label>色</label><div class="cols"><button type="button" class="nocol" data-col="" title="色なし" aria-pressed="${String(!o.color)}" aria-label="色なし">／</button>${COLS.map(
+  html`<label for="f-title">内容<span class="req">必須</span></label><input id="f-title" required value="${o.title}"><div class="row2"><div><label for="f-date">日付<span class="req">必須</span></label><input id="f-date" type="date" required value="${o.date}"></div><div><label for="f-place">場所</label><input id="f-place" value="${o.place}" placeholder="会場・部屋など"></div></div><div class="row2"><div><label for="f-start">開始時刻<span class="req">必須</span></label><input id="f-start" type="time" required value="${o.start}"></div><div><label for="f-end">終了時刻<span class="req">必須</span></label><input id="f-end" type="time"${
+    o.end24 ? raw(" disabled") : raw(" required")
+  } value="${o.end}"></div></div><label class="lp"><input type="checkbox" id="f-e24"${
+    o.end24 ? raw(" checked") : ""
+  }> 24:00（日の終わり）まで</label><label for="f-note">メモ</label><textarea id="f-note" rows="2" placeholder="持ち物やURLなど（URLはリンクになります）">${o.note}</textarea><label>色</label><div class="cols"><button type="button" class="nocol" data-col="" title="色なし" aria-pressed="${String(!o.color)}" aria-label="色なし">／</button>${COLS.map(
     (c) =>
       html`<button type="button" style="--c:${c}" data-col="${c}" title="${COLN[COLS.indexOf(c)] || c}" aria-pressed="${String(o.color === c)}" aria-label="${COLN[COLS.indexOf(c)] || c}"></button>`,
   )}</div>`;
+const STACKABLE_KINDS = new Set(["task", "event", "class", "sched-event", "sched-item"]);
+function captureMd() {
+  if (!dlg.cur || !STACKABLE_KINDS.has(dlg.cur.kind)) return null;
+  const md = $("#md"),
+    fields = {};
+  if (!dlg.cur.view) {
+    md.querySelectorAll("input[id], textarea[id], select[id]").forEach((el) => {
+      fields[el.id] =
+        el.type === "checkbox" || el.type === "radio"
+          ? { chk: el.checked }
+          : { val: el.value, dis: !!el.disabled };
+    });
+  }
+  return {
+    cur: Object.assign({}, dlg.cur),
+    fields: dlg.cur.view ? null : fields,
+    col: md.dataset.col || "",
+    picked: md.dataset.picked || "",
+  };
+}
+function restoreMd(st) {
+  const c = st.cur;
+  openMd(c.kind, c.id, null, { ds: c.ds, scId: c.scId, edit: !c.view, _restore: true });
+  if (c.view || !st.fields || !dlg.cur) return;
+  const md = $("#md");
+  Object.keys(st.fields).forEach((fid) => {
+    const el = $("#" + fid),
+      fv = st.fields[fid];
+    if (!el) return;
+    if ("chk" in fv) el.checked = fv.chk;
+    else {
+      el.value = fv.val;
+      if ("dis" in fv) el.disabled = fv.dis;
+    }
+  });
+  md.dataset.col = st.col || "";
+  md.dataset.picked = st.picked || "";
+  $$("#md [data-col]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.col === (st.col || ""))));
+  const rep = $("#f-rep");
+  if (rep) {
+    const r = !!rep.value;
+    if ($("#f-edw")) $("#f-edw").hidden = r;
+    if ($("#f-uw")) $("#f-uw").hidden = !r;
+    if ($("#f-exw")) $("#f-exw").hidden = r;
+  }
+  const e24 = $("#f-e24"),
+    fe = $("#f-end");
+  if (e24 && fe) {
+    fe.disabled = e24.checked;
+    fe.required = !e24.checked;
+  }
+  const fd = $("#f-date");
+  if (fd && fd.value) {
+    ["f-edate", "f-until"].forEach((i) => {
+      const x = $("#" + i);
+      if (x) x.min = fd.value;
+    });
+  }
+}
 /* タイムスケジュール（イベント）作成の入力欄 */
 const schedEventForm = (o) =>
   html`<label for="f-title">イベント名<span class="req">必須</span></label><input id="f-title" required value="${o.name}" placeholder="例：夏合宿・学園祭・旅行"><div class="row2"><div><label for="f-date">開始日<span class="req">必須</span></label><input id="f-date" type="date" required value="${o.start}"></div><div><label for="f-edate">終了日<span class="req">必須</span></label><input id="f-edate" type="date" required min="${o.start}" value="${o.end}"></div></div><p class="hint">既定で3日間に設定しています。1日〜31日まで設定できます。</p>`;
@@ -67,9 +132,15 @@ function openMd(kind, id, preset, ctx) {
   if (kind === "sched-item" && !id) {
     const sc0 = (ctx.scId && (S.schedules || []).find((x) => x.id === ctx.scId)) || curSched();
     if (!sc0) {
-      openMd("sched-event", null);
+      openMd("sched-event", null, null, { push: ctx.push });
       return;
     }
+  }
+  if (ctx.push) {
+    const st = captureMd();
+    if (st) dlg.stack.push(st);
+  } else if (!ctx._restore && !dlg.cur) {
+    dlg.stack = [];
   }
   if (!dlg.cur) dlg.lastF = document.activeElement;
   document.body.classList.add("mdopen");
@@ -260,10 +331,21 @@ function openMd(kind, id, preset, ctx) {
         : today() >= scCur.start && today() <= scCur.end
           ? today()
           : scCur.start);
-    const slot = nextSchedSlot(scCur, d0);
+    const slot = nextSchedSlot(scCur, d0),
+      rawEndVal = ex ? schedEnd(ex) : ctx.end || slot.end,
+      end24 = rawEndVal === "24:00";
     o = ex
-      ? Object.assign({}, ex, { end: schedEnd(ex) === "24:00" ? "23:59" : schedEnd(ex) })
-      : { title: "", date: d0, start: ctx.start || slot.start, end: ctx.end || slot.end, place: "", note: "", color: "" };
+      ? Object.assign({}, ex, { end: end24 ? "23:59" : rawEndVal, end24 })
+      : {
+          title: "",
+          date: d0,
+          start: ctx.start || slot.start,
+          end: end24 ? "23:59" : rawEndVal,
+          end24,
+          place: "",
+          note: "",
+          color: "",
+        };
     h.push(html`<h3 id="md-h">${ex ? "項目を編集" : "項目を追加"}（${scCur.name}）</h3>`, schedItemForm(o));
     extra = html`<button type="button" data-shift="1">＋1日</button>${
       ex ? html`<button type="button" id="f-dup-sc">翌日に複製</button>` : ""
@@ -294,6 +376,10 @@ function openMd(kind, id, preset, ctx) {
 function ask(title, body, ok, fn, alt, opt) {
   opt = opt || {};
   if (!dlg.cur) dlg.lastF = document.activeElement;
+  else {
+    const st = captureMd();
+    if (st) dlg.stack.push(st);
+  }
   document.body.classList.add("mdopen");
   dlg.cur = { kind: "confirm", fn, alt: alt && alt.fn };
   $("#md").innerHTML = html`<h3 id="md-h">${title}</h3><p>${body}</p><div class="acts"><button type="button" class="ghost sp" id="f-x">キャンセル</button>${
@@ -302,7 +388,13 @@ function ask(title, body, ok, fn, alt, opt) {
   showOv();
   setTimeout(() => $(opt.danger ? "#f-x" : "#md .pri")?.focus(), 30);
 }
-const closeMd = () => {
+const closeMd = (all) => {
+  if (!all && dlg.stack.length) {
+    const prev = dlg.stack.pop();
+    restoreMd(prev);
+    return;
+  }
+  dlg.stack = [];
   $("#ov").classList.remove("on");
   inertAround($("#ov"), false);
   document.body.classList.remove("mdopen");
@@ -312,5 +404,6 @@ const closeMd = () => {
       dlg.lastF.focus();
     } catch (e) {}
   dlg.lastF = null;
+  if (typeof applyPendStorage === "function") applyPendStorage();
   if (typeof gAutoPull === "function") gAutoPull(5000);
 };

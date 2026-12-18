@@ -20,13 +20,17 @@ document.addEventListener("change", (e) => {
   if (f === "ed") {
     const lb = o.repeat ? "くり返しの終わり" : "終了日";
     if (v === ((o.repeat ? o.until : o.endDate) || "")) return;
-    /* 開始日より前（非くり返しは同日も不可）の終了日は受け付けず、元の値に戻して知らせる（黙って消さない） */
-    if (v && (!reD.test(v) || (o.repeat ? v < o.date : v <= o.date))) {
+    /* モーダルと共通の検証（開始日との関係・400日上限）で不正値を拒否し、元の値に戻す */
+    const cand = Object.assign({}, o, o.repeat ? { until: v } : { endDate: v });
+    const err = validateEv(cand);
+    if (err) {
       t.value = (o.repeat ? o.until : o.endDate) || "";
       toast(
-        !reD.test(v)
-          ? lb + "を正しく入れてください"
-          : lb + "は開始日（" + jd(o.date) + "）" + (o.repeat ? "以降" : "より後") + "の日にしてください",
+        err.field === "endDate" && v && reD.test(v) && v <= o.date
+          ? lb + "は開始日（" + jd(o.date) + "）より後の日にしてください"
+          : err.field === "until" && v && reD.test(v) && v < o.date
+            ? lb + "は開始日（" + jd(o.date) + "）以降の日にしてください"
+            : err.msg,
         false,
       );
       return;
@@ -57,16 +61,39 @@ document.addEventListener("change", (e) => {
     return;
   }
   if ((o[key] || "") === v) return;
+  if (!isT) {
+    /* 開始日を後ろに動かしたときの終了日クリア、開始時刻を空にしたときの終了時刻クリア以外はモーダルと同一の検証を行う */
+    const cand = Object.assign({}, o, { [key]: v });
+    if (f === "date") {
+      if (cand.repeat && cand.until && cand.until < v) cand.until = "";
+      if (!cand.repeat && cand.endDate && cand.endDate <= v) cand.endDate = "";
+    }
+    if (f === "s" && !v && (cand.repeat || !(cand.endDate > cand.date))) cand.end = "";
+    const err = validateEv(cand);
+    if (err) {
+      t.value = o[key] || "";
+      toast(err.msg, false);
+      return;
+    }
+  }
   snap();
   const hadEnd = !isT && (o.repeat ? o.until : o.endDate),
+    hadEndT = !isT && o.end,
     defTkTime = cf("taskTime") || "23:59";
   o[key] = f === "s" && isT && !v ? defTkTime : v;
   if (f === "s" && isT && !v) t.value = defTkTime;
-  if (!isT) fixEv(o);
+  if (!isT) {
+    fixEv(o);
+    const edEl = tr.querySelector('[data-f="ed"]');
+    if (edEl) edEl.value = (o.repeat ? o.until : o.endDate) || "";
+    const endEl = tr.querySelector('[data-f="e"]');
+    if (endEl) endEl.value = o.end || "";
+  }
   save();
-  /* 開始日を終了日より後にしたときは、終了日が消えたことを知らせる */
+  /* 開始日や開始時刻の変更に伴い、整合性のため終了日・終了時刻が消えた場合は明示的に知らせる */
   if (hadEnd && !(o.repeat ? o.until : o.endDate))
     toast("開始日が" + (o.repeat ? "くり返しの終わり" : "終了日") + "より後になったので、そちらを消しました", true);
+  else if (hadEndT && !o.end && f === "s" && !v) toast("開始時刻を消したため終了時刻も消しました", true);
   else toast("「" + o.title + "」を変えました", true);
 });
 $("#lt").addEventListener("pointerdown", () => {

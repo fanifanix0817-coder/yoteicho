@@ -24,11 +24,20 @@ let gT = null,
   gLastPull = 0;
 const gDefaultPeriods = () =>
   S.periods.length === P0.length && S.periods.every((p, i) => p.s === P0[i][0] && p.e === P0[i][1]);
-const gDefaultTerms = () =>
-  S.terms.length === 1 &&
-  S.terms[0].id === "t1" &&
-  S.terms[0].name === "今のQ" &&
-  !Object.keys(S.terms[0].classes || {}).length;
+const gDefaultTerms = () => {
+  const def = preset().terms;
+  return (
+    S.terms.length === def.length &&
+    S.terms.every(
+      (t, i) =>
+        t.id === def[i].id &&
+        t.name === def[i].name &&
+        t.start === def[i].start &&
+        t.end === def[i].end &&
+        !Object.keys(t.classes || {}).length,
+    )
+  );
+};
 const gLocalEmpty = () =>
   !S.events.length &&
   !S.tasks.length &&
@@ -51,7 +60,10 @@ const gSaveInputs = () => {
   const prev = gget(),
     id = parseGistId($("#g-id").value),
     upd = { tok: $("#g-tok").value.trim(), id };
-  if (id !== (prev.id || "")) upd.base = 0;
+  if (id !== (prev.id || "")) {
+    upd.base = 0;
+    upd.baseSrv = "";
+  }
   gset(upd);
 };
 function gSetBusy(on, label) {
@@ -111,12 +123,19 @@ async function gRemote() {
   } else d = JSON.parse(f.content);
   if (!isObj(d) || !(Array.isArray(d.tasks) || Array.isArray(d.events) || Array.isArray(d.terms) || Array.isArray(d.schedules)))
     throw new Error("Gistの yoteicho.json が予定帳のデータではありません");
+  if ((+d.v || 0) > DATA_V)
+    throw new Error("新しい形式のデータ（v" + d.v + "）のためこの版では扱えません。ページを再読み込みしてください");
+  Object.defineProperty(d, "_srvAt", { value: String(r.updated_at || ""), enumerable: false });
   return d;
 }
 /* 送る：自動または確認付き（!force）のときは、ほかの端末が後から送った内容を上書きしない */
 async function gPush(force, askConflict) {
   const g = gget();
   if (!g.tok) return;
+  if (store.futureLock || (+S.v || 0) > DATA_V) {
+    gst("新しい形式のデータのため送信できません。ページを再読み込みしてください", true, true);
+    return;
+  }
   if (gT) {
     clearTimeout(gT);
     gT = null;
@@ -131,28 +150,31 @@ async function gPush(force, askConflict) {
     conflict = false;
   try {
     if (!S.updatedAt) {
-      S.updatedAt = Date.now();
+      S.updatedAt = Math.max(Date.now(), 1);
       localSave();
     }
     const sentAt = S.updatedAt,
       files = { "yoteicho.json": { content: JSON.stringify(S) } };
+    let res;
     if (g.id) {
       if (!force) {
         const d = await gRemote();
-        if ((+d.updatedAt || 0) > (g.base || 0)) {
+        const remNew =
+          (+d.updatedAt || 0) > (g.base || 0) || (!!g.baseSrv && !!d._srvAt && d._srvAt !== g.baseSrv);
+        if (remNew) {
           gDirty = false;
           conflict = true;
           gst("ほかの端末で新しく更新されています。「取り込む」か「送る」（上書き）を選んでください。", true, true);
           return;
         }
       }
-      await gapi("PATCH", "/gists/" + encodeURIComponent(g.id), { files });
+      res = await gapi("PATCH", "/gists/" + encodeURIComponent(g.id), { files });
     } else {
-      const r = await gapi("POST", "/gists", { description: "予定帳のデータ", public: false, files });
-      gset({ id: r.id });
-      $("#g-id").value = r.id;
+      res = await gapi("POST", "/gists", { description: "予定帳のデータ", public: false, files });
+      gset({ id: res.id });
+      $("#g-id").value = res.id;
     }
-    const upd = { base: sentAt };
+    const upd = { base: sentAt, baseSrv: String((res && res.updated_at) || "") };
     if (g.auto === undefined) {
       upd.auto = true;
       $("#g-auto").checked = true;
@@ -179,26 +201,29 @@ async function gPush(force, askConflict) {
     }
   }
 }
-async function gPull(auto) {
+async function gPull(auto, ignoreSel) {
   const g = gget();
   if (!g.tok || !g.id || gBusy) return;
   gSetBusy(true, auto ? "" : "取り込み中…");
   gLastPull = Date.now();
   try {
     const d = await gRemote();
-    /* 自動取り込みの待ち時間中にローカル編集やダイアログ表示が起きたら上書きしない */
-    if (auto && (gT || gDirty || dlg.cur)) return;
+    /* 自動取り込みの待ち時間中にローカル編集・入力中・ダイアログ表示が起きたら上書きしない */
+    if (auto && (gT || gDirty || dlg.cur || isEditingNow(ignoreSel))) return;
     const firstEmpty = !g.base && gLocalEmpty(),
       remAt = +d.updatedAt || 0,
       locAt = S.updatedAt || 0,
-      base = g.base || 0;
+      base = g.base || 0,
+      srvAt = d._srvAt || "",
+      baseSrv = g.baseSrv || "",
+      srvChanged = !!(baseSrv && srvAt && srvAt !== baseSrv);
     if (auto && !firstEmpty) {
       if (base === 0) {
         gst("この端末とGistの両方にデータがあります。設定のGist同期から「取り込む」か「送る」を選んでください。", true, true);
         return;
       }
       if (locAt > base) {
-        if (remAt > base) {
+        if (remAt > base || srvChanged) {
           gst("ほかの端末でも更新されています。「取り込む」か「送る」（上書き）を選んでください。", true, true);
           return;
         }
@@ -206,8 +231,8 @@ async function gPull(auto) {
         gDirty = true;
         return;
       }
-      if (remAt <= locAt) {
-        gset({ base: Math.max(base, remAt) });
+      if (remAt <= locAt && !srvChanged) {
+        gset({ base: Math.max(base, remAt), baseSrv: srvAt || baseSrv });
         gst("最新です（" + nowHM() + "）", true);
         return;
       }
@@ -218,6 +243,7 @@ async function gPull(auto) {
       $("#undo").hidden = true;
     }
     S = norm(d);
+    store.futureLock = !!S.futureV;
     const mig = !!S.migrated;
     delete S.migrated;
     if (mig) {
@@ -225,7 +251,7 @@ async function gPull(auto) {
       gDirty = true;
     }
     localSave();
-    const upd = { base: +d.updatedAt || 0 };
+    const upd = { base: +d.updatedAt || 0, baseSrv: srvAt };
     if (!auto && g.auto === undefined) {
       upd.auto = true;
       $("#g-auto").checked = true;
@@ -236,8 +262,8 @@ async function gPull(auto) {
     const hadMigNote = !!migNote;
     showMigNote();
     gst("取り込みました（" + nowHM() + "）", true);
-    if (!auto) toast("Gistから取り込みました", true);
-    else if (!firstEmpty && !hadMigNote) toast("Gistから最新のデータを取り込みました", true);
+    if (!auto) toast("Gistから取り込みました", !!store.undoBuf);
+    else if (!firstEmpty && !hadMigNote) toast("Gistから最新のデータを取り込みました", !!store.undoBuf);
   } catch (e) {
     gst("取り込めませんでした：" + e.message, true, true);
   } finally {
@@ -249,18 +275,18 @@ async function gPull(auto) {
     }
   }
 }
-function gAutoPull(minGap) {
+function gAutoPull(minGap, ignoreSel) {
   const g = gget();
-  if (!g.auto || !g.tok || !g.id || gBusy || gT || dlg.cur) return;
+  if (!g.auto || !g.tok || !g.id || gBusy || gT || dlg.cur || isEditingNow(ignoreSel)) return;
   if (minGap && Date.now() - gLastPull < minGap) return;
-  gPull(true);
+  gPull(true, ignoreSel);
 }
 ["#g-tok", "#g-id"].forEach((sel) => {
   $(sel).addEventListener("input", gSaveInputs);
   $(sel).addEventListener("change", () => {
     gSaveInputs();
     if (sel === "#g-id") $("#g-id").value = gget().id || "";
-    gAutoPull(0);
+    gAutoPull(0, "#g-tok, #g-id");
   });
 });
 $("#g-auto").addEventListener("change", (e) => {

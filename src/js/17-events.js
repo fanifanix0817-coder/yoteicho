@@ -4,7 +4,7 @@ document.addEventListener("click", (e) => {
   if (e.target.closest('a[href]:not([href^="#"])')) return;
   const n = e.target.closest("[data-new]");
   if (n) {
-    openMd(n.dataset.new, null, n.dataset.ds || null, { course: n.dataset.course });
+    openMd(n.dataset.new, null, n.dataset.ds || null, { course: n.dataset.course, push: !!n.closest("#md") });
     return;
   }
   const scb = e.target.closest("[data-sc]");
@@ -62,7 +62,18 @@ document.addEventListener("click", (e) => {
     return;
   }
   const it = e.target.closest("[data-k]");
-  if (it) openMd(it.dataset.k, it.dataset.id, null, { ds: it.dataset.ds });
+  if (it) openMd(it.dataset.k, it.dataset.id, null, { ds: it.dataset.ds, push: !!it.closest("#md") });
+});
+document.addEventListener("compositionstart", () => {
+  view.imeComp = true;
+});
+document.addEventListener("compositionend", () => {
+  view.imeComp = false;
+});
+document.addEventListener("focusout", () => {
+  setTimeout(() => {
+    if (!dlg.cur && !isEditingNow() && typeof applyPendStorage === "function") applyPendStorage();
+  }, 0);
 });
 addEventListener("keydown", (e) => {
   if (e.key === "Escape" && dlg.cur) {
@@ -71,7 +82,7 @@ addEventListener("keydown", (e) => {
   }
   if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "k") {
     e.preventDefault();
-    if (dlg.cur) closeMd();
+    if (dlg.cur) closeMd(true);
     openSearch();
     return;
   }

@@ -48,21 +48,27 @@ fs.rmSync(path.join(ROOT, "dist/public"), { recursive: true, force: true });
 const pubJs = script("empty.js");
 const cssV = hash8(css);
 const jsV = hash8(pubJs);
-const iconV = fs.existsSync(path.join(ROOT, "src/public/icon.svg")) ? hash8(read("src/public/icon.svg")) : "1";
+const fileHash8 = (rel) => {
+  const abs = path.join(ROOT, rel);
+  return fs.existsSync(abs) ? hash8(fs.readFileSync(abs)) : "1";
+};
 const pubAssetsDir = path.join(ROOT, "src/public");
 if (fs.existsSync(pubAssetsDir)) {
   fs.cpSync(pubAssetsDir, path.join(ROOT, "dist/public"), { recursive: true });
 }
-let manifestV = iconV;
+const iconSvgV = fileHash8("src/public/icon.svg");
+const icon192V = fileHash8("src/public/icon-192.png");
+const appleIconV = fileHash8("src/public/apple-touch-icon.png");
+let manifestV = iconSvgV;
 const manifestPath = path.join(ROOT, "dist/public/manifest.json");
 if (fs.existsSync(manifestPath)) {
   const mf = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
   if (Array.isArray(mf.icons)) {
-    mf.icons = mf.icons.map((ic) =>
-      ic && typeof ic.src === "string"
-        ? Object.assign({}, ic, { src: ic.src.replace(/\?.*$/, "") + "?v=" + iconV })
-        : ic,
-    );
+    mf.icons = mf.icons.map((ic) => {
+      if (!ic || typeof ic.src !== "string") return ic;
+      const baseSrc = ic.src.replace(/\?.*$/, "");
+      return Object.assign({}, ic, { src: baseSrc + "?v=" + fileHash8(path.join("src/public", baseSrc)) });
+    });
   }
   const mfStr = JSON.stringify(mf, null, 2) + "\n";
   fs.writeFileSync(manifestPath, mfStr);
@@ -70,9 +76,9 @@ if (fs.existsSync(manifestPath)) {
 }
 const pubHead = [
   `<link rel="manifest" href="manifest.json?v=${manifestV}">`,
-  `<link rel="icon" type="image/svg+xml" href="icon.svg?v=${iconV}">`,
-  `<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png?v=${iconV}">`,
-  `<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=${iconV}">`,
+  `<link rel="icon" type="image/svg+xml" href="icon.svg?v=${iconSvgV}">`,
+  `<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png?v=${icon192V}">`,
+  `<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=${appleIconV}">`,
 ].join("\n");
 write(
   "dist/public/index.html",

@@ -66,4 +66,4 @@
 自分のデータは、Claude 版の 設定 →「JSONを書き出す」→ 単体版の 設定 →「JSONファイルを読み込む」で移す。
 
 ## 端末間の同期（単体版どうし）
-設定 →「同期」に GitHub のトークンを入れる。Fine-grained token なら Account permissions の **Gists** を Read and write、Classic token ならスコープ **gist** だけにする。トークンはその端末のブラウザにだけ保存される。secret gist は一覧に出ないが、URL を知る人は読める。
+設定 →「Gist 同期」に GitHub のトークンを入れる。Fine-grained token なら Account permissions の **Gists** を Read and write、Classic token ならスコープ **gist** だけにする。トークンはその端末のブラウザにだけ保存される。secret gist は一覧に出ないが、URL を知る人は読める。

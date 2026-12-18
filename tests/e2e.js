@@ -95,6 +95,20 @@ const active = (pg) => pg.evaluate(() => {
       await pg.waitForTimeout(100);
       eq("閉じると開いたボタンへ戻る", await active(pg), "BUTTON[data-new=task]");
       eq("閉じたら後ろの画面は操作できる", await pg.evaluate(() => document.querySelector(".wrap").inert), false);
+      /* undo 付きトースト表示中のモーダルでも Tab で #undo へ抜けない */
+      await pg.locator('#soon [data-k="task"]', { hasText: "英語エッセイ" }).click();
+      await pg.waitForTimeout(80);
+      await pg.click("#f-done");
+      await pg.waitForTimeout(80);
+      const outsideWithToast = [];
+      for (let i = 0; i < 15; i++) {
+        await pg.keyboard.press("Tab");
+        if (!(await pg.evaluate(() => document.getElementById("md").contains(document.activeElement) || document.activeElement === document.body)))
+          outsideWithToast.push(await active(pg));
+      }
+      eq("undo付きトースト表示中のモーダルでもTabで外に出ない", outsideWithToast, []);
+      await pg.keyboard.press("Escape");
+      await pg.waitForTimeout(80);
     }
     /* 3. 課題の完了チェックをキーボードで切り替えても、フォーカスが消えない */
     {
@@ -176,6 +190,22 @@ const active = (pg) => pg.evaluate(() => {
       await pg.clock.fastForward("01:30");
       await pg.waitForTimeout(100);
       eq("0時を過ぎると12/3", (await pg.textContent("#sel-t")).startsWith("12/3"), true);
+    }
+    /* 9. ダークテーマでも印刷メディアでは白地・黒文字になる */
+    {
+      const { pg } = await page(browser);
+      await pg.evaluate(() => {
+        localStorage.setItem("yoteicho-v1-theme", "dark");
+        document.documentElement.dataset.scheme = "dark";
+      });
+      await pg.emulateMedia({ media: "print" });
+      await pg.waitForTimeout(80);
+      const printColors = await pg.evaluate(() => {
+        const bs = getComputedStyle(document.body);
+        const rs = getComputedStyle(document.documentElement);
+        return [bs.backgroundColor, bs.color, rs.getPropertyValue("--ink").trim(), rs.getPropertyValue("--bg").trim()];
+      });
+      eq("ダークテーマの印刷メディアは白地・黒文字", printColors, ["rgb(255, 255, 255)", "rgb(0, 0, 0)", "#000", "#fff"]);
     }
   } finally {
     await browser.close();

@@ -2,8 +2,8 @@
 /* ---------- 起動 ---------- */
 localLoad();
 {
-  const ch = applyImports();
-  if (S.migrated || ch) {
+  const ch = store.futureLock ? false : applyImports();
+  if (!store.futureLock && (S.migrated || ch)) {
     delete S.migrated;
     S.updatedAt = Math.max(Date.now(), (S.updatedAt || 0) + 1);
     localSave();
@@ -66,7 +66,9 @@ setTimeout(
 initWebNote();
 {
   const g = gget();
-  if (!(g.auto && g.tok && g.id)) setSync("この端末に保存済み");
+  if (store.futureLock)
+    setSync("新しい版のデータのため自動保存を停止しています。ページを再読み込みしてください", "err");
+  else if (!(g.auto && g.tok && g.id)) setSync("この端末に保存済み");
 }
 /* テスト用の入口（tests/test.js が window.__YT=true にしてから読み込む） */
 if (window.__YT === true)
@@ -79,10 +81,15 @@ if (window.__YT === true)
     itemsOn,
     norm,
     fixEv,
+    validateEv,
     endOf,
     evOn,
     isExam,
     DATA_V,
+    store,
+    isEditingNow,
+    gLocalEmpty,
+    gAutoPull,
     pruneOvr,
     orphanAtt,
     reD,
