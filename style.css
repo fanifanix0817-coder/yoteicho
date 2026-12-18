@@ -1903,6 +1903,7 @@ body[data-cls="fill"] .vtb.col {
 }
 .chip.band.be {
   margin-right: 0;
+  border-right: 2px solid var(--ink);
 }
 .dl2 {
   font-size: 0.68rem;
@@ -1910,6 +1911,46 @@ body[data-cls="fill"] .vtb.col {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.dl2.zband {
+  position: relative;
+  z-index: 1;
+  box-sizing: border-box;
+  background: color-mix(in srgb, var(--ink) 10%, var(--bg));
+  color: var(--ink);
+  font-weight: 500;
+  line-height: 1.45;
+  padding: 1px 6px;
+  margin: 0 -7px 1px -6px;
+  border-top: 1px solid color-mix(in srgb, var(--ink) 20%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--ink) 20%, transparent);
+}
+.dl2.zband.z-ep {
+  background: var(--shu-bg);
+  color: var(--shu);
+  border-top-color: color-mix(in srgb, var(--shu) 35%, transparent);
+  border-bottom-color: color-mix(in srgb, var(--shu) 35%, transparent);
+}
+.dl2.zband.zbs {
+  margin-left: 0;
+  padding-left: 5px;
+  border-left: 2px solid var(--sub);
+}
+.dl2.zband.z-ep.zbs {
+  border-left-color: var(--shu);
+}
+.dl2.zband.zbe {
+  margin-right: 0;
+  border-right: 2px solid var(--sub);
+}
+.dl2.zband.z-ep.zbe {
+  border-right-color: var(--shu);
+}
+.dl2.zband.zrs {
+  margin-left: -6px;
+}
+.dl2.zband.zre {
+  margin-right: -6px;
 }
 .sun,
 .cal .w.sun {
@@ -3023,11 +3064,30 @@ body.cmp .vt {
   }
   .chip.band.be {
     margin-right: 0;
+    border-right: 2px solid var(--ink);
   }
   .dl2 {
     font-size: 0.56rem;
     line-height: 1.22;
     text-overflow: clip;
+  }
+  .dl2.zband {
+    line-height: 1.35;
+    padding: 1px 3px;
+    margin: 0 -3px 1px -2px;
+  }
+  .dl2.zband.zbs {
+    margin-left: 0;
+    padding-left: 3px;
+  }
+  .dl2.zband.zbe {
+    margin-right: 0;
+  }
+  .dl2.zband.zrs {
+    margin-left: -2px;
+  }
+  .dl2.zband.zre {
+    margin-right: -2px;
   }
   .seld {
     margin-top: 14px;

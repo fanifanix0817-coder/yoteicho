@@ -2258,12 +2258,26 @@ function rCal() {
           .filter((t) => !t.done)
           .map((t) => html`<span class="chip k"><span class="ct">締 </span>${t.title}</span>`),
       );
-    const tg = calTag(ds),
-      pv = tg && i % 7 !== 0 ? calTag(addD(ds, -1)) : null,
-      cont = !!(tg && pv && pv.k === tg.k && pv.t === tg.t);
-    if (tg && !cont) ch.unshift(html`<span class="dl2">${tg.t}</span>`);
-    const hn = hol(ds);
+    const hn = hol(ds),
+      tg = calTag(ds),
+      p1 = tg ? calTag(addD(ds, -1)) : null,
+      n1 = tg ? calTag(addD(ds, 1)) : null,
+      prevSame = !!(tg && p1 && p1.k === tg.k && p1.t === tg.t),
+      nextSame = !!(tg && n1 && n1.k === tg.k && n1.t === tg.t),
+      isSpan = prevSame || nextSame,
+      rowStart = i % 7 === 0,
+      rowEnd = i % 7 === 6;
     if (hn && (!tg || tg.t !== hn)) ch.unshift(html`<span class="dl2 sun">${hn}</span>`);
+    if (tg) {
+      if (isSpan) {
+        const zc =
+          "dl2 zband z-" +
+          tg.k +
+          (!prevSame ? " zbs" : rowStart ? " zrs" : "") +
+          (!nextSame ? " zbe" : rowEnd ? " zre" : "");
+        ch.unshift(html`<span class="${zc}">${!prevSame || rowStart ? tg.t : raw("&nbsp;")}</span>`);
+      } else ch.unshift(html`<span class="dl2">${tg.t}</span>`);
+    }
     const dn = ix.due(ds).filter((t) => !t.done).length,
       more = ch.length > 3 ? ch.length - 3 : 0,
       zone = tg && (tg.k === "off" || tg.k === "ep") ? " cal-" + tg.k : "",
