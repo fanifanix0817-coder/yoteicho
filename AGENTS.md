@@ -3,8 +3,9 @@
 このリポジトリ（`fanifanix0817-coder/yoteicho`）は GitHub Pages（`https://fanifanix0817-coder.github.io/yoteicho/`）で公開されている静的 Web アプリのソースコード一式です。
 
 ## 変更後のテスト・GitHub Pages への反映
-- コードや設定を変更したら、`src/` 内の分割ファイルを編集し、原則として `npm test` と `npm run check` で検証する（生成物の `dist/` は直接編集せず、`.gitignore` により追跡しない）。
-- 変更の反映は `main` ブランチへコミット＆プッシュする（`git push origin main`）。プッシュすると GitHub Actions（`.github/workflows/pages.yml`）が自動でテスト・型チェック・`node build.js` を実行し、`dist/public/` を GitHub Pages へ公開する。
+- どの端末からでも **`git pull` → `src/` を編集 → `git push origin main`** するだけで、GitHub Actions（`.github/workflows/pages.yml`）が自動でテスト・型チェック・`node build.js` を実行し、`dist/public/` を GitHub Pages へ反映する。
+- 作業前には `git pull` で最新を取り込み、`src/` 内の分割ファイルを編集したあと、原則として手元でも `npm test` と `npm run check` で検証する（生成物の `dist/` は直接編集せず、`.gitignore` により追跡しない）。
+- 変更の反映は `main` ブランチへコミット＆プッシュする（`git push origin main`）。
 - コミットメッセージは変更内容がわかる簡潔な日本語にする。
 - リモートおよびアカウントは `fanifanix0817-coder`（`origin`）を使用する。別アカウントの自動認証が干渉する場合は `GIT_ASKPASS=` を付けてプッシュする。
 - ローカル専用のバックアップや生成物（`src/data/kit-2026.js`、`yoteicho-backup-*.json`、`dist/`、`output/` など）は `.gitignore` で除外したままにする。

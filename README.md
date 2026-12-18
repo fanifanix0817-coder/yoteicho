@@ -3,13 +3,15 @@
 時間割・締切・カレンダーをブラウザだけで管理する自分用アプリ。GitHub Pages に置いた単体版として動く。
 
 ## 直すときの流れ
-1. `src/` の中を直す（下の「ファイルの役割」を見て、直したい場所のファイルを開く）
-2. 確かめる
+どの端末からでも **`git pull` → `src/` を編集 → `git push origin main`** するだけで、GitHub Actions（`.github/workflows/pages.yml`）が自動でテスト・型チェック・ビルドを実行し、GitHub Pages へ反映されます。
+
+1. `git pull` で最新のソースを取り込む
+2. `src/` の中を直す（下の「ファイルの役割」を見て、直したい場所のファイルを開く）
+3. 必要に応じて手元で確かめる
    - `npm test`：組み立て → 計算のテスト（祝日・週・色・.ics・移行など）
    - `npm run check`：型の確認（TypeScript でコードを調べるだけ。アプリは変わらない）
    - `npm run e2e`：ブラウザで実際に押して確かめる（追加・編集・削除・元に戻す・一覧・検索・フォーカス・複数タブ・日付の切り替わり）。Chrome が要る。場所は `CHROME_PATH` で指定（なければ `/usr/bin/google-chrome`）
-3. できたものを使う
-   - `main` ブランチへ push すると GitHub Actions（`.github/workflows/pages.yml`）がテスト・型チェック・`node build.js` を自動実行し、`dist/public/` を GitHub Pages へ公開する
+4. `git push origin main` で反映する（自動で `dist/public/` が組み立てられ、GitHub Pages へ公開される）
 
 初回だけ `npm install`（Node.js 20 以上が必要。テスト用の jsdom・TypeScript・playwright-core を入れる）。組み立てだけなら `node build.js`（追加のパッケージ不要）。
 
