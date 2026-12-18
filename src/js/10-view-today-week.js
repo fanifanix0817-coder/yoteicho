@@ -22,12 +22,8 @@ function rToday() {
   $("#ag-vt").hidden = !scMode;
   $("#today-side-tt").hidden = scMode;
   $("#today-side-sc").hidden = !scMode;
-  $$("#v-today .tt-only").forEach((b) => {
-    b.hidden = scMode || !view.agOff;
-    b.dataset.ds = t;
-  });
   $$("#v-today .sc-only").forEach((b) => (b.hidden = !scMode || !curSched()));
-  $("#ag-bar").hidden = scMode ? !curSched() : !view.agOff;
+  $("#ag-bar").hidden = !scMode || !curSched();
   if (scMode) {
     rTodaySched(t);
     return;
@@ -99,7 +95,7 @@ function rWeek() {
       g = pd(ds).getDay();
     return html`<div class="wcol${ds === td ? " wtd" : ""}"><div class="wh"><span class="wd-h"><b class="${g === 0 || hol(ds) ? "sun" : g === 6 ? "sat" : ""}">${jd(ds)}</b>${
       ds === td ? html`<span class="wt-tag">今日</span>` : ""
-    }</span><button class="ghost wadd" data-new="event" data-ds="${ds}" aria-label="${jd(ds)}に予定を追加">＋</button></div>${
+    }</span></div>${
       nt ? html`<p class="dnote">${nt}</p>` : ""
     }<ul class="mini">${miniHTML(ds, ix)}</ul></div>`;
   })}`;

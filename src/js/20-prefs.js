@@ -93,8 +93,7 @@ $("#fab").onclick = () => {
   if (!dlg.cur) dlg.lastF = document.activeElement;
   document.body.classList.add("mdopen");
   dlg.cur = { kind: "info" };
-  const cv = curView(),
-    fabDate = cv === "calendar" ? view.sel : cv === "today" && view.agOff ? addD(today(), view.agOff) : "",
+  const fabDate = defaultAddDate(),
     ds = fabDate ? html` data-ds="${fabDate}"` : "";
   $("#md").innerHTML = html`<h3 id="md-h">追加する</h3><div class="addch"><button type="button" data-new="event"${ds}>予定</button><button type="button" data-new="task"${ds}>課題</button></div><div class="acts"><button type="button" class="ghost end" id="f-x">閉じる</button></div>`;
   showOv();

@@ -127,6 +127,13 @@ function restoreMd(st) {
 /* タイムスケジュール（イベント）作成の入力欄 */
 const schedEventForm = (o) =>
   html`<label for="f-title">イベント名<span class="req">必須</span></label><input id="f-title" required value="${o.name}" placeholder="例：夏合宿・学園祭・旅行"><div class="row2"><div><label for="f-date">開始日<span class="req">必須</span></label><input id="f-date" type="date" required value="${o.start}"></div><div><label for="f-edate">終了日<span class="req">必須</span></label><input id="f-edate" type="date" required min="${o.start}" value="${o.end}"></div></div><p class="hint">既定で3日間に設定しています。1日〜31日まで設定できます。</p>`;
+/* 追加ダイアログの既定日付：カレンダー選択日や「今日」画面で移動中の日を自動で引き継ぐ */
+function defaultAddDate() {
+  const cv = curView();
+  if (cv === "calendar") return view.sel;
+  if (cv === "today" && view.agOff) return addD(today(), view.agOff);
+  return "";
+}
 function openMd(kind, id, preset, ctx) {
   ctx = ctx || {};
   if (kind === "sched-item" && !id) {
@@ -240,18 +247,20 @@ function openMd(kind, id, preset, ctx) {
     extra = "";
   const names = allNames();
   if (kind === "task") {
-    const ex = S.tasks.find((t) => t.id === id);
+    const ex = S.tasks.find((t) => t.id === id),
+      d0 = preset || defaultAddDate();
     o = ex || {
-      due: preset || today(),
+      due: d0 || today(),
       time: cf("taskTime"),
-      course: ctx.course || (preset ? "" : nearClass()),
+      course: ctx.course || (d0 && d0 !== today() ? "" : nearClass()),
     };
     h.push(html`<h3 id="md-h">${ex ? "課題を編集" : "課題を追加"}</h3>`, taskForm(o, names));
     extra = html`${SHIFT}${ex ? DUP : ""}`;
   }
   if (kind === "event") {
-    const ex = S.events.find((e) => e.id === id);
-    o = ex || { date: preset || today() };
+    const ex = S.events.find((e) => e.id === id),
+      d0 = preset || defaultAddDate();
+    o = ex || { date: d0 || today() };
     h.push(html`<h3 id="md-h">${ex ? "予定を編集" : "予定を追加"}</h3>`, eventForm(o, ex));
     extra = html`${SHIFT}${
       ex && ex.repeat && ctx.ds && evOn(ex, ctx.ds)

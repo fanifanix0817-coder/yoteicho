@@ -35,7 +35,7 @@
 
 <section id="v-today"><div class="grid2">
   <div><div class="cal-h"><button id="agp" aria-label="前の日">‹</button><h2 id="ag-t" class="cm"></h2><button id="agn" aria-label="次の日">›</button><button id="agt" class="ghost" hidden>今日に戻る</button></div><div id="ag-sc-bar" class="sc-bar" hidden></div><ul class="agenda" id="ag"></ul><div id="ag-vt" hidden></div>
-    <div class="bar" id="ag-bar"><button class="tt-only" data-new="event">この日に予定を追加</button><button class="tt-only" data-new="task">この日締切の課題を追加</button><button class="sc-only" data-new="sched-item" hidden>＋項目を追加</button></div></div>
+    <div class="bar" id="ag-bar" hidden><button class="sc-only" data-new="sched-item" hidden>＋項目を追加</button></div></div>
   <div><div id="today-side-tt"><div id="soon-wrap"><h2 id="soon-t">迫っている締切</h2><ul class="dl" id="soon"></ul></div><div id="imp"></div>
     <div id="tm-wrap"><h2 class="h2s" id="tm-t">明日</h2><div id="tm-n"></div><ul class="mini" id="tm"></ul></div></div><div id="today-side-sc" hidden></div></div>
 </div></section>
@@ -82,7 +82,7 @@
 <section id="v-calendar" hidden>
   <div class="cal-h"><button id="prev" aria-label="前の月">‹</button><h2 id="cm" class="cm"></h2><button id="next" aria-label="次の月">›</button><button id="thism" class="ghost">今月に戻る</button><div class="seg cal-sw" role="group" aria-label="表示切替"><a href="#week">週</a><a href="#calendar" aria-current="page">月</a><a href="#list">一覧</a></div></div>
   <div class="cal" id="cal"></div>
-  <div class="grid2 seld"><div><h2 id="sel-tt-t">時間割</h2><div id="sel-tt"></div></div><div><h2 id="sel-t"></h2><ul class="agenda" id="sel"></ul><div class="bar"><button id="sel-ev">この日に予定を追加</button><button id="sel-tk">この日締切の課題を追加</button></div></div></div>
+  <div class="grid2 seld"><div><h2 id="sel-tt-t">時間割</h2><div id="sel-tt"></div></div><div><h2 id="sel-t"></h2><ul class="agenda" id="sel"></ul></div></div>
 </section>
 
 <section id="v-list" hidden>

@@ -198,5 +198,3 @@ $("#thisw").onclick = () => {
   view.wk0 = wkOf(new Date());
   keepFocus(rWeek);
 };
-$("#sel-ev").onclick = () => openMd("event", null, view.sel);
-$("#sel-tk").onclick = () => openMd("task", null, view.sel);

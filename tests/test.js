@@ -887,6 +887,27 @@ setTimeout(async () => {
       !!svgHashMatch && !!pngHashMatch && svgHashMatch[1] !== pngHashMatch[1],
     ], [true, true, true, true, true, true, true, true]);
 
+    // 10-8. 週・月・今日の追加導線統一（週の個別＋・月下の重複ボタンなし、ヘッダー追加で選択日を自動引き継ぎ）
+    dom.window.location.hash = "#week";
+    T.route();
+    const weekHasAddBtn = !!doc.querySelector("#wk .wadd");
+    dom.window.location.hash = "#calendar";
+    T.route();
+    const calHasBottomAdd = !!doc.querySelector("#sel-ev") || !!doc.querySelector("#sel-tk");
+    doc.querySelector('[data-day="2026-12-18"]')?.click();
+    doc.querySelector('header [data-new="event"]').click();
+    const calInheritedDate = doc.querySelector("#f-date")?.value;
+    T.closeMd(true);
+    doc.querySelector('header [data-new="task"]').click();
+    const calInheritedDue = doc.querySelector("#f-date")?.value;
+    T.closeMd(true);
+    eq("週・月の重複追加ボタン排除とヘッダー追加での選択日引き継ぎ", [
+      weekHasAddBtn,
+      calHasBottomAdd,
+      calInheritedDate,
+      calInheritedDue,
+    ], [false, false, "2026-12-18", "2026-12-18"]);
+
     T.S = T.norm(savedS);
     dom.window.location.hash = "#today";
     T.route();
