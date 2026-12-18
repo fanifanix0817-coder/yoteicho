@@ -1,0 +1,6 @@
+node_modules/
+dist/
+output/
+home/
+yoteicho-backup-*.json
+src/data/kit-2026.js

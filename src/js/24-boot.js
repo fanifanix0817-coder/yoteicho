@@ -1,0 +1,134 @@
+/* 起動：読み込み、最初の描画、毎分の更新、テスト用の入口 */
+/* ---------- 起動 ---------- */
+localLoad();
+{
+  const ch = applyImports();
+  if (S.migrated || ch) {
+    delete S.migrated;
+    S.updatedAt = Math.max(Date.now(), (S.updatedAt || 0) + 1);
+    localSave();
+  }
+  showMigNote();
+}
+dailySnap();
+pruneNotified();
+if (!location.hash && cf("start") !== "today" && allowedViews().includes(cf("start"))) {
+  try {
+    history.replaceState(null, "", "#" + cf("start"));
+  } catch (e) {
+    location.hash = cf("start");
+  }
+}
+route();
+/* 毎分00秒にそろえて描き直す */
+gAutoPull(0);
+/* 見えていない間（別のタブ・最小化）は描き直さず、戻ってきたときにまとめて描き直す */
+let stale = false,
+  lastDay = today();
+/* 開いたまま日付が変わったら、昨日（とその週・月）を見ていた所だけ今日に合わせる。ほかの日を見ている所はそのまま */
+function rollDay() {
+  const td = today(),
+    yd = lastDay;
+  if (td === yd) return;
+  lastDay = td;
+  if (view.sel === yd) view.sel = td;
+  if (view.cm.getFullYear() === pd(yd).getFullYear() && view.cm.getMonth() === pd(yd).getMonth()) {
+    view.cm = pd(td);
+    view.cm.setDate(1);
+  }
+  if (view.wk0 && ymd(view.wk0) === ymd(wkOf(pd(yd)))) view.wk0 = wkOf(new Date());
+  const cl = $("#cl-d");
+  if (cl.value === addD(yd, -180)) cl.value = addD(td, -180);
+}
+const tick = () => {
+  if (document.hidden) {
+    stale = true;
+    return;
+  }
+  rollDay();
+  render();
+  dailySnap();
+  gAutoPull(60000);
+};
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && stale) {
+    stale = false;
+    tick();
+  }
+});
+setTimeout(
+  () => {
+    tick();
+    setInterval(tick, 60000);
+  },
+  60000 - (Date.now() % 60000) + 300,
+);
+initWebNote();
+{
+  const g = gget();
+  if (!(g.auto && g.tok && g.id)) setSync("この端末に保存済み");
+}
+/* テスト用の入口（tests/test.js が window.__YT=true にしてから読み込む） */
+if (window.__YT === true)
+  window.__YT = {
+    classDay,
+    dayNote,
+    holidays,
+    hol,
+    icsText,
+    itemsOn,
+    norm,
+    fixEv,
+    endOf,
+    evOn,
+    isExam,
+    DATA_V,
+    pruneOvr,
+    orphanAtt,
+    reD,
+    reT,
+    lk,
+    save,
+    localLoad,
+    localSave,
+    setSync,
+    nextSchedSlot,
+    render,
+    html,
+    raw,
+    wkOf,
+    rWeek,
+    rTT,
+    rSched,
+    curSched,
+    schedItemsOn,
+    layoutDayBlocks,
+    isSchedMode,
+    route,
+    rTasks,
+    rList,
+    agendaHTML,
+    miniHTML,
+    rNow,
+    importJSON,
+    openMd,
+    closeMd,
+    del,
+    gPush,
+    gPull,
+    gapi,
+    gset,
+    gget,
+    parseGistId,
+    autoColor,
+    bestColor,
+    colorGraph,
+    cDist,
+    COLS,
+    get S() {
+      return S;
+    },
+    set S(v) {
+      S = v;
+    },
+  };
