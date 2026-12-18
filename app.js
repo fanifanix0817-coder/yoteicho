@@ -1221,11 +1221,12 @@ const endOf = (s, e) => {
 };
 const isNow = (ds, s, e) => !!s && ds === today() && s <= nowHM() && nowHM() < endOf(s, e);
 const minsTo = (t) => toM(t) - toM(nowHM());
+const minsToNextDay = (t) => 1440 - toM(nowHM()) + toM(t);
 const leftEndM = (x) => (x.ov ? 1440 - toM(nowHM()) + toM(x.e) : minsTo(endOf(x.s, x.e)));
 const endLabel = (x) => (x.ov ? "翌" + x.e : endOf(x.s, x.e));
 const dur = (m) => (m >= 60 ? Math.floor(m / 60) + "時間" + (m % 60 ? (m % 60) + "分" : "") : m + "分");
-const firstOf = (ds) =>
-  itemsOn(ds).filter((x) => x.kind !== "task" && !x.cancelled && x.s && !x.allday && !(x.lst && x.s === "00:00"))[0];
+const firstOf = (ds, ix) =>
+  itemsOn(ds, ix).filter((x) => x.kind !== "task" && !x.cancelled && x.s && !x.allday && !(x.lst && x.s === "00:00"))[0];
 let lastNowH = "";
 function rNow() {
   const td = today(),
@@ -1307,7 +1308,7 @@ function rNow() {
       f = firstOf(tm);
     if (f)
       parts.push(
-        html`<a href="#today" class="nb tmr"><b>明日</b><span class="nt">${f.title}</span><span class="nm">${jd(tm)} ${f.s}から</span></a>`,
+        html`<a href="#today" class="nb tmr"><b>明日</b><span class="nt">${f.title}</span><span class="nm">${jd(tm)} ${f.s}から・開始まで${dur(minsToNextDay(f.s))}</span></a>`,
       );
   }
   if (due && minsTo(due.time || "23:59") <= 360)
@@ -1365,7 +1366,18 @@ function agendaHTML(ds, opt) {
     n = nowHM(),
     nt = opt.noClass ? "" : dayNote(ds, ix && ix.ex, ix && ix.exam),
     nh = nt ? html`<p class="dnote">${nt}</p>` : "";
-  if (!it.length) return html`${nh}<div class="empty">予定はありません。</div>`;
+  const nextDayRow = () => {
+    if (!(opt.gaps && isT)) return "";
+    const hasCur = it.some((x) => x.kind !== "task" && !x.cancelled && !x.allday && isNow(ds, x.s, x.e)),
+      hasNext = it.some((x) => x.kind !== "task" && !x.cancelled && x.s && !x.allday && x.s > n);
+    if (hasCur || hasNext) return "";
+    const tm = addD(ds, 1),
+      f = firstOf(tm, ix);
+    if (!f) return "";
+    return html`<li class="nextday" tabindex="0" role="button" data-k="${f.kind}" data-id="${f.id || f.key}" data-ds="${tm}"><div class="t">明日<small>${f.s}から</small></div><div><div class="ti">${tagOf(f)}${f.title}</div><div class="meta">開始まで${dur(minsToNextDay(f.s))}</div></div></li>`;
+  };
+  const ndRow = nextDayRow();
+  if (!it.length) return html`${nh}<div class="empty">予定はありません。</div>${ndRow}`;
   let rows = it;
   /* 今日の空き時間（30分以上、これから来るもの）。最初の空きには締切が一番近い課題を添える */
   const rowOrd = (x) => (x.gap ? 2 : x.nowl ? 1 : 0);
@@ -1407,7 +1419,7 @@ function agendaHTML(ds, opt) {
     }${tagOf(x)}${x.warn ? html`<span class="tag due">欠席 ${x.warn}</span>` : ""}${x.title}</div>${
       x.meta ? html`<div class="meta">${lk(x.meta)}</div>` : ""
     }</div></li>`;
-  })}`;
+  })}${ndRow}`;
 }
 /* 明日・週ビュー用の小さな一覧 */
 function miniHTML(ds, ix) {

@@ -724,6 +724,24 @@ h3 {
   font: 700 0.7rem/1.3 var(--mono);
   background: transparent;
 }
+.agenda li.nextday {
+  padding: 9px 4px;
+  border-bottom: 1px dashed var(--line);
+}
+.agenda .empty + li.nextday {
+  border-top: 1px dashed var(--line);
+}
+.agenda li.nextday .t {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--sub);
+  line-height: 1.3;
+  letter-spacing: 0.04em;
+  align-self: center;
+}
+.agenda li.nextday .ti {
+  font-size: 0.9rem;
+}
 .sug {
   cursor: pointer;
   color: var(--ink);
