@@ -133,6 +133,14 @@ function importJSON(text) {
             const hasIt = new Set(ex.items.map((x) => x.id));
             sc.items.forEach((it) => {
               if (!hasIt.has(it.id)) {
+                const ns = it.date < ex.start ? it.date : ex.start,
+                  ne = it.date > ex.end ? it.date : ex.end;
+                if (Math.round((pd(ne).getTime() - pd(ns).getTime()) / 864e5) + 1 > 31) {
+                  skip++;
+                  return;
+                }
+                ex.start = ns;
+                ex.end = ne;
                 ex.items.push(it);
                 hasIt.add(it.id);
                 addSc++;
@@ -202,7 +210,7 @@ function rSnaps() {
           dd = x.data || {};
         return html`<li><span>${jd(x.d)} ${pad(t.getHours())}:${pad(t.getMinutes())} 時点・予定 ${(dd.events || []).length}件・課題 ${
           (dd.tasks || []).length
-        }件</span><button type="button" data-snap="${i}">この時点に戻す</button></li>`;
+        }件${(dd.schedules || []).length ? "・イベント " + dd.schedules.length + "件" : ""}</span><button type="button" data-snap="${i}">この時点に戻す</button></li>`;
       })}`
     : html`<li class="meta">まだありません（毎日最初に開いたときに作ります）</li>`;
 }

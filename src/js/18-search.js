@@ -72,11 +72,11 @@ function srch() {
   });
   S.terms.forEach((t) =>
     Object.entries(t.classes).forEach(([k, c]) => {
-      if (c && hit(c.name, c.room, c.teacher, c.memo)) {
+      if (c && c.name && hit(c.name, c.room, c.teacher, c.memo)) {
         const [d, pp] = k.split("-");
         out.push({
           cell: t.id + "|" + k,
-          d: "0",
+          d: "9-" + t.start,
           h: html`<span class="tag cls" style="--c:${c.color || "#888"}">授業</span>${c.name}`,
           m: [t.name + " " + DJ[DAYS.indexOf(d)] + "曜" + pp + "限", c.room, c.teacher, c.memo]
             .filter(Boolean)

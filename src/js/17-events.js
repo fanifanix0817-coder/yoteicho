@@ -1,6 +1,15 @@
 /* 全体のクリック・キーボード操作と、今日・週の前後移動 */
 /* ---------- クリック・キーボード操作 ---------- */
 document.addEventListener("click", (e) => {
+  const agLink = e.target.closest("#nowbar a[data-ag]");
+  if (agLink) {
+    view.agOff = +agLink.dataset.ag || 0;
+    if (curView() === "today") {
+      e.preventDefault();
+      keepFocus(rToday);
+    }
+    return;
+  }
   if (e.target.closest('a[href]:not([href^="#"])')) return;
   const n = e.target.closest("[data-new]");
   if (n) {
@@ -76,6 +85,7 @@ document.addEventListener("focusout", () => {
   }, 0);
 });
 addEventListener("keydown", (e) => {
+  if (e.isComposing || view.imeComp || e.keyCode === 229) return;
   if (e.key === "Escape" && dlg.cur) {
     closeMd();
     return;
@@ -95,14 +105,17 @@ addEventListener("keydown", (e) => {
   }
   if (typing || dlg.cur || e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.key === "?") {
+    e.preventDefault();
     keyHelp();
     return;
   }
   if (e.key === "e") {
+    e.preventDefault();
     openMd(isSchedMode() ? "sched-item" : "event", null);
     return;
   }
   if (e.key === "t" && !isSchedMode()) {
+    e.preventDefault();
     openMd("task", null);
     return;
   }
@@ -113,11 +126,11 @@ addEventListener("keydown", (e) => {
       view.agOff += s;
       keepFocus(rToday);
     } else if (v === "week") {
+      if (!view.wk0) view.wk0 = wkOf(new Date());
       view.wk0.setDate(view.wk0.getDate() + 7 * s);
       keepFocus(rWeek);
     } else if (v === "calendar") {
-      view.cm.setMonth(view.cm.getMonth() + s);
-      keepFocus(rCal);
+      shiftCalMonth(s);
     }
     return;
   }

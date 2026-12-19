@@ -120,7 +120,8 @@ $("#lt").addEventListener("focusout", (e) => {
     }, 0);
 });
 $("#lt").addEventListener("keydown", (e) => {
-  if (e.key === "Enter" && e.target.matches("input:not([type=checkbox])")) e.target.blur();
+  if (e.key === "Enter" && !e.isComposing && !view.imeComp && e.keyCode !== 229 && e.target.matches("input:not([type=checkbox])"))
+    e.target.blur();
 });
 $("#lt").addEventListener("click", (e) => {
   const ae = e.target.closest("[data-addend]"),
@@ -148,7 +149,7 @@ $("#lt").addEventListener("click", (e) => {
       x = document.createElement("input");
     x.type = "date";
     x.dataset.f = "ed";
-    x.min = o.date;
+    x.min = o.repeat || !reD.test(o.date) ? o.date : addD(o.date, 1);
     x.setAttribute("aria-label", lb);
     x.title = lb;
     ae.closest("td").appendChild(x);
@@ -162,15 +163,16 @@ $("#lt").addEventListener("click", (e) => {
   const b = e.target.closest("[data-ldel]");
   if (!b) return;
   const tr = b.closest("tr"),
+    rows = $$("#lt tr[data-id]"),
+    ri = rows.indexOf(tr),
     /* 削除のあとは、次の行（なければ前の行）の削除ボタンへフォーカスを移す */
-    nb = (tr.nextElementSibling || tr.previousElementSibling || {}).dataset;
+    nb = (rows[ri + 1] || rows[ri - 1] || {}).dataset;
   snap();
   if (tr.dataset.lk === "task") S.tasks = S.tasks.filter((x) => x.id !== tr.dataset.id);
   else S.events = S.events.filter((x) => x.id !== tr.dataset.id);
   b.blur();
   view.ltDown = false;
   save();
-  rList();
   const nx = nb && nb.id && $('#lt tr[data-id="' + CSS.escape(nb.id) + '"] [data-ldel]');
   (nx || $("#lq")).focus();
   toast("削除しました", true);

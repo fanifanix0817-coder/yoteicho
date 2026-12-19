@@ -1,4 +1,12 @@
 /* 画面：カレンダーと、選んだ日の時間割 */
+function shiftCalMonth(delta) {
+  view.cm.setMonth(view.cm.getMonth() + delta);
+  const y = view.cm.getFullYear(),
+    m = view.cm.getMonth(),
+    td = today();
+  view.sel = y === +td.slice(0, 4) && m === +td.slice(5, 7) - 1 ? td : ymd(new Date(y, m, 1));
+  keepFocus(rCal);
+}
 function rCal() {
   const y = view.cm.getFullYear(),
     m = view.cm.getMonth();
@@ -34,7 +42,7 @@ function rCal() {
       .filter((x) => x.kind === "event")
       .map(
         (x) =>
-          html`<span class="chip${(isNow(ds, x.s, x.e) ? " now" : "") + (x.rng ? " band" + (x.fst ? " bs" : "") + (x.lst ? " be" : "") : "")}">${
+          html`<span class="chip${(!x.allday && isNow(ds, x.s, x.e) ? " now" : "") + (x.rng ? " band" + (x.fst ? " bs" : "") + (x.lst ? " be" : "") : "")}">${
             x.cs ? html`<span class="ct">${x.cs}</span>` : ""
           }${x.title}</span>`,
       )
@@ -130,7 +138,7 @@ function rDayTT(ds, ix) {
         f
           ? html`<button class="cell f${(now ? " now" : "") + (cx ? " cx" : "")}" data-cell="${term.id}|${ck}" data-ds="${ds}" style="--c:${(c && c.color) || "#888"}" aria-label="${i + 1}限 ${c.name}${cx ? " 休講" : ""}">${
               cx ? html`<span class="bd">休講</span>` : now ? html`<span class="bd">授業中</span>` : ""
-            }<span class="n">${c.name}</span>${ov.room || c.room ? html`<span class="r">${ov.room || sr(c.room)}</span>` : ""}</button>`
+            }<span class="n">${c.name}</span>${ov.room || c.room ? html`<span class="r">${ov.room ? ov.room + "（この日だけ）" : sr(c.room)}</span>` : ""}</button>`
           : html`<div class="cell emp"><span class="e">空き</span></div>`
       }</div>`;
     },

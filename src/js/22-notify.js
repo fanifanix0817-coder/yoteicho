@@ -38,7 +38,7 @@ async function showWebNote(body) {
   }
 }
 async function notifyDue() {
-  if (!webNote()) return;
+  if (!webNote() || isSchedMode()) return;
   let seen = {};
   try {
     seen = JSON.parse(localStorage.getItem(LK + "-n") || "{}");

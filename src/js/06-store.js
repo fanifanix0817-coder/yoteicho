@@ -114,6 +114,7 @@ function showMigNote() {
 const store = {
   lsOk: true /* この端末に保存できているか */,
   undoBuf: null /* 元に戻すための直前の状態 */,
+  undoLoc: null /* 元に戻すための端末表示設定の控え */,
   undoArm: false /* 直後の save() では元に戻すを消さない */,
   ndT: null /* 締切通知を確かめるまでの待ちタイマー */,
   futureLock: false /* この版より新しいデータを読んだため自動上書きを抑止中か */,
@@ -217,8 +218,8 @@ const nonNegInt = (v) => {
   return Number.isFinite(n) && n >= 0 ? n : 0;
 };
 const safeCol = (c) => (/^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(String(c || "")) ? String(c) : COLS[0]);
-const reSlot = /^(?:mon|tue|wed|thu|fri|sat|sun)-\d+$/;
-const reOvr = /^\d{4}-\d{2}-\d{2}\|(?:mon|tue|wed|thu|fri|sat|sun)-\d+$/;
+const reSlot = /^(?:mon|tue|wed|thu|fri|sat|sun)-[1-9]\d*$/;
+const reOvr = /^\d{4}-\d{2}-\d{2}\|(?:mon|tue|wed|thu|fri|sat|sun)-[1-9]\d*$/;
 function norm(j) {
   j = isObj(j) ? j : {};
   migNote = null;
@@ -341,12 +342,16 @@ function norm(j) {
       if (t.start > t.end) [t.start, t.end] = [t.end, t.start];
       t.id = uniqId(t.id, seenTm, "t", true);
       t.name = normStr(t.name, "Q");
-      t.classes = safeRec(t.classes, (k, v) => reSlot.test(k) && isObj(v), true);
+      t.classes = safeRec(t.classes, (k, v) => reSlot.test(k) && isObj(v) && !!safeStr(v.name).trim(), true);
       Object.values(t.classes).forEach((c) => {
-        c.name = safeStr(c.name);
+        c.name = safeStr(c.name).trim();
         if (c.room !== undefined) c.room = safeStr(c.room);
         if (c.teacher !== undefined) c.teacher = safeStr(c.teacher);
         if (c.memo !== undefined) c.memo = safeStr(c.memo);
+        if (c.pick !== undefined) {
+          if (toBool(c.pick)) c.pick = true;
+          else delete c.pick;
+        }
         c.color = safeCol(c.color);
       });
       return t;
@@ -372,8 +377,14 @@ function norm(j) {
         .filter((it) => isObj(it) && isYmd(it.date || "") && reT.test(it.start || ""))
         .map((itSrc) => {
           const endRaw = safeStr(itSrc.end);
-          const end = endRaw === "24:00" || reT.test(endRaw) ? endRaw : "";
+          const end = endRaw === "24:00" || (reT.test(endRaw) && endRaw > itSrc.start) ? endRaw : "";
           const col = reOptCol.test(safeStr(itSrc.color)) ? safeStr(itSrc.color) : "";
+          const ns = itSrc.date < sc.start ? itSrc.date : sc.start,
+            ne = itSrc.date > sc.end ? itSrc.date : sc.end;
+          if ((ns !== sc.start || ne !== sc.end) && Math.round((pd(ne).getTime() - pd(ns).getTime()) / 864e5) + 1 <= 31) {
+            sc.start = ns;
+            sc.end = ne;
+          }
           return {
             id: uniqId(itSrc.id, seenIt, "si", true),
             date: itSrc.date,
@@ -397,6 +408,7 @@ S = norm({});
 /* 元に戻す：直前の1操作だけを戻す。別の操作が保存されたら戻せなくする */
 function snap() {
   store.undoBuf = JSON.stringify(S);
+  store.undoLoc = null;
   store.undoArm = true;
 }
 function save() {
@@ -407,6 +419,7 @@ function save() {
   if (store.undoArm) store.undoArm = false;
   else if (store.undoBuf) {
     store.undoBuf = null;
+    store.undoLoc = null;
     $("#undo").hidden = true;
   }
   if (typeof gget === "function" && gget().auto && gget().tok) {

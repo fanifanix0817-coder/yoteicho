@@ -1,12 +1,15 @@
 /* 授業の色の自動割り当て
-   科目どうしを「時間割上でどれだけ近くに並ぶか」で重み付けし、近くに並ぶ科目ほど見分けやすい色になるように選ぶ。
-   ・色の近さは OKLab（人の目の感じ方に近い色空間）での距離。2型色覚（赤緑の区別がつきにくい見え方）の近似での距離も少し混ぜる
-   ・近さの重み：同じ曜日で上下に隣接 4、同じ時限で左右に隣接 3、斜め 1、同じ曜日 0.6、同じ学期 0.3
-   ・同じ色を使う罰点：同じ学期 3、別の学期 0.4（色が足りる限り、科目ごとに別の色にする）
-   ・パレットの色数より科目が多いときは、離れた所にある科目どうしで同じ色を使う
-   ・自分で選んだ色（pick）は動かさない。振り直しでは今の色から始め、変える必要のない色はそのまま残す */
+   科目どうしを「時間割・今日・週の各画面でどれだけ近くに並ぶか」で重み付けし、近くに並ぶ科目ほど見分けやすい色を選ぶ。
+   ・色の距離：白地と黒地（暗色の明度持ち上げ後）の両方の OKLab 距離、1型・2型色覚での距離、色相環上の角度差を組み合わせる
+     （細い3pxの色帯・6pxの点では明度差より色相差が効くため色相・彩度軸を重視し、中彩度の緑・浅葱・鴬茶も赤・紫と対等に分散させる）
+   ・近さの重み：同じ曜日で上下隣接 6.0、同じ時限で左右隣接 4.8、空きコマを挟んで同じ曜日に前後する授業（今日・週画面では直結）2.0、
+     斜め隣接 1.4、空き曜日を挟む同じ時限 0.8、同じ曜日 0.8、隣り合う曜日の先頭授業どうし 0.7、同じ学期内の色相分散 0.9/√N
+   ・同じ色を使う罰点：同じ学期 4.0、別の学期 0.05（まず同じ学期内の隣接・分散を最優先し、余裕があれば別学期とも色を分ける）
+   ・色数に余裕がある学期では、無彩色に近い鈍色や暗すぎる補助色より見分けやすい基本色相を先に使う
+   ・探索：16×16 の事前計算表上で DSATUR＋後悔値（第2候補との差）による多点初期配置 → 1科目変更（1-opt）・2科目入替（2-opt）・
+     3科目巡回入替（3-opt）の局所探索を行い、最悪隣接ペア（ボトルネック）も含めて最も見分けやすい配置を選ぶ */
 const cFeat = (() => {
-  const memo = {},
+  const memo = Object.create(null),
     lin = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4),
     lab = (r, g, b) => {
       const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b),
@@ -21,31 +24,66 @@ const cFeat = (() => {
   return (hex) => {
     hex = String(hex || "").toLowerCase();
     if (memo[hex]) return memo[hex];
-    const m = /^#([0-9a-f]{6})$/.exec(hex),
+    const m3 = /^#([0-9a-f]{3})$/.exec(hex),
+      norm = m3 ? "#" + m3[1][0] + m3[1][0] + m3[1][1] + m3[1][1] + m3[1][2] + m3[1][2] : hex,
+      m = /^#([0-9a-f]{6})$/.exec(norm),
       [r, g, b] = m ? [0, 2, 4].map((i) => lin(parseInt(m[1].slice(i, i + 2), 16) / 255)) : [0.5, 0.5, 0.5],
-      /* 2型色覚の近似（Viénot ほか 1999） */
-      d = 0.29275 * r + 0.70725 * g;
-    return (memo[hex] = [lab(r, g, b), lab(d, d, -0.02234 * r + 0.02234 * g + b)]);
+      /* 2型色覚（Deutan）・1型色覚（Protan）の近似（Viénot ほか 1999） */
+      deu = 0.29275 * r + 0.70725 * g,
+      pro = 0.11238 * r + 0.88762 * g,
+      lt = lab(r, g, b),
+      /* 黒地（style.css の max(l, 0.5)）で明度差が潰れる暗色ペアも検出する */
+      dk = [Math.max(lt[0], 0.5), lt[1], lt[2]],
+      ld = lab(deu, deu, -0.02234 * r + 0.02234 * g + b),
+      lp = lab(pro, pro, 0.00401 * r - 0.00401 * g + b),
+      ch = Math.hypot(lt[1], lt[2]),
+      hw = Math.tanh(ch / 0.055),
+      hx = ch > 1e-4 ? (lt[1] / ch) * hw : 0,
+      hy = ch > 1e-4 ? (lt[2] / ch) * hw : 0;
+    return (memo[hex] = { lt, dk, ld, lp, ch, hx, hy });
   };
 })();
+const labDist = (u, v) => Math.hypot(0.75 * (u[0] - v[0]), u[1] - v[1], u[2] - v[2]);
 const cDist = (a, b) => {
   if (a === b) return 0;
-  const [x, xd] = cFeat(a),
-    [y, yd] = cFeat(b);
-  return 0.75 * Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]) + 0.25 * Math.hypot(xd[0] - yd[0], xd[1] - yd[1], xd[2] - yd[2]);
+  const x = cFeat(a),
+    y = cFeat(b),
+    perceptual = 0.34 * labDist(x.lt, y.lt) + 0.34 * labDist(x.dk, y.dk) + 0.18 * labDist(x.ld, y.ld) + 0.14 * labDist(x.lp, y.lp),
+    hueChord = Math.hypot(x.hx - y.hx, x.hy - y.hy) * 0.13;
+  return 0.52 * perceptual + 0.48 * hueChord;
 };
-/* 2色が並んだときの紛らわしさ（同じ色で1、OKLab で 0.25 以上離れていれば 0） */
-const cClash = (a, b) => (a === b ? 1 : Math.max(0, 1 - cDist(a, b) / 0.25) ** 2);
+/* 隣接・近傍での紛らわしさ（近い色ほど急激に増え、十分離れてもより遠い色を選べる滑らかな勾配を残す） */
+const cClash = (a, b) => {
+  if (a === b) return 1;
+  const d = cDist(a, b);
+  return Math.max(0, 1 - d / 0.25) ** 3.4 + 0.18 * Math.max(0, 1 - d / 0.32) ** 1.6;
+};
+/* 同じ学期全体で色相が偏らないようにする広域の分散コスト */
+const cSpread = (a, b) => (a === b ? 1 : Math.max(0, 1 - cDist(a, b) / 0.28) ** 1.8);
+/* 科目数が少ないときは無彩色に近い色や極端に暗い補助色を後回しにする */
+const cPrior = (hex) => {
+  const f = cFeat(hex);
+  return (f.ch < 0.075 ? (0.075 - f.ch) * 3.0 : 0) + (f.lt[0] < 0.47 ? (0.47 - f.lt[0]) * 2.0 : 0);
+};
+const C_LEN = COLS.length,
+  CLASH_M = COLS.map((a) => COLS.map((b) => cClash(a, b))),
+  SPREAD_M = COLS.map((a) => COLS.map((b) => cSpread(a, b))),
+  PRIOR_V = COLS.map(cPrior),
+  COL_IDX = Object.create(null);
+COLS.forEach((c, i) => {
+  COL_IDX[c] = i;
+});
 
 /* 科目名ごとの近さの重み。extra = { term, key, name } で、まだ置いていない授業を仮に入れて計算できる */
 function colorGraph(terms, extra) {
   const W = Object.create(null),
-    add = (a, b, w, same) => {
+    add = (a, b, w, same, sp) => {
       if (!a || !b || a === b) return;
       const k = a < b ? a + "\u0000" + b : b + "\u0000" + a,
-        e = (W[k] = W[k] || [0, 0]);
+        e = (W[k] = W[k] || [0, 0, 0]);
       e[0] += w;
       e[1] = Math.max(e[1], same || 0);
+      e[2] += sp || 0;
     },
     names = new Set(),
     per = []; /* 学期ごとの [曜日番号, 時限, 科目名] */
@@ -63,64 +101,345 @@ function colorGraph(terms, extra) {
     );
   });
   per.forEach((cells, ti) => {
-    const inT = new Set(cells.map((c) => c[2]));
+    const inT = new Set(cells.map((c) => c[2])),
+      byDay = new Map(),
+      byPer = new Map();
+    cells.forEach(([d, p, n]) => {
+      if (!byDay.has(d)) byDay.set(d, []);
+      byDay.get(d).push([p, n]);
+      if (!byPer.has(p)) byPer.set(p, []);
+      byPer.get(p).push([d, n]);
+    });
     cells.forEach(([d1, p1, a], i) =>
       cells.slice(i + 1).forEach(([d2, p2, b]) => {
         const dd = Math.abs(d1 - d2),
-          dp = Math.abs(p1 - p2);
-        add(a, b, dd === 0 && dp === 1 ? 4 : dp === 0 && dd === 1 ? 3 : dd === 1 && dp === 1 ? 1 : dd === 0 ? 0.6 : 0);
+          dp = Math.abs(p1 - p2),
+          w =
+            dd === 0 && dp === 1
+              ? 6.0
+              : dp === 0 && dd === 1
+                ? 4.8
+                : dd === 1 && dp === 1
+                  ? 1.4
+                  : dd === 0
+                    ? 0.8
+                    : dp === 0 && dd === 2
+                      ? 0.4
+                      : 0;
+        if (w) add(a, b, w, 0, 0);
       }),
     );
-    const ns = [...inT];
-    ns.forEach((a, i) => ns.slice(i + 1).forEach((b) => add(a, b, 0.3, 3)));
-    /* 別の学期にだけある科目とも、なるべく色を分ける */
+    /* 今日・週画面では空きコマを詰めて縦に並ぶため、同じ曜日の前後授業（空きコマ挟み）も離す */
+    for (const arr of byDay.values()) {
+      arr.sort((x, y) => x[0] - y[0]);
+      for (let i = 0; i + 1 < arr.length; i++)
+        if (arr[i + 1][0] - arr[i][0] > 1) add(arr[i][1], arr[i + 1][1], 2.0, 0, 0);
+    }
+    /* 空き曜日を挟んで同じ時限に並ぶ授業と、週画面で横に並ぶ隣り合う曜日の先頭授業どうしも離す */
+    for (const arr of byPer.values()) {
+      arr.sort((x, y) => x[0] - y[0]);
+      for (let i = 0; i + 1 < arr.length; i++)
+        if (arr[i + 1][0] - arr[i][0] > 1) add(arr[i][1], arr[i + 1][1], 0.8, 0, 0);
+    }
+    const firsts = [...byDay.entries()].sort((a, b) => a[0] - b[0]).map(([d, arr]) => [d, arr[0][1]]);
+    for (let i = 0; i + 1 < firsts.length; i++)
+      if (firsts[i + 1][0] - firsts[i][0] === 1) add(firsts[i][1], firsts[i + 1][1], 0.7, 0, 0);
+
+    const ns = [...inT],
+      spW = 0.9 / Math.max(2, Math.sqrt(ns.length));
+    ns.forEach((a, i) => ns.slice(i + 1).forEach((b) => add(a, b, 0, 4.0, spW)));
+    /* 別の学期にだけある科目とは、同じ学期内の見分けを損なわない範囲で色を分ける */
     per.forEach((o, tj) => {
       if (tj <= ti) return;
       const ns2 = [...new Set(o.map((c) => c[2]))].filter((n) => !inT.has(n));
-      ns.forEach((a) => ns2.forEach((b) => add(a, b, 0, 0.4)));
+      ns.forEach((a) => ns2.forEach((b) => add(a, b, 0, 0.05, 0)));
     });
   });
   const nb = Object.create(null);
-  Object.entries(W).forEach(([k, [w, sm]]) => {
+  Object.entries(W).forEach(([k, [w, sm, sp]]) => {
     const [a, b] = k.split("\u0000");
-    (nb[a] = nb[a] || []).push([b, w, sm]);
-    (nb[b] = nb[b] || []).push([a, w, sm]);
+    (nb[a] = nb[a] || []).push([b, w, sm, sp]);
+    (nb[b] = nb[b] || []).push([a, w, sm, sp]);
   });
   return { names: [...names], nb };
 }
 
 /* 色を決める本体。cur：今の色、fixed：動かさない科目、vars：決め直す科目。stay：今の色を変えるときの手間（小さな罰点） */
-function solveColors(g, cur, fixed, vars, stay) {
-  const col = Object.assign(Object.create(null), cur),
-    cost = (n, c) =>
-      (g.nb[n] || []).reduce((s, [m, w, sm]) => s + (col[m] ? w * cClash(c, col[m]) + (c === col[m] ? sm : 0) : 0), 0) +
-      (cur[n] && cur[n] !== c ? stay : 0),
-    wsum = (n) => (g.nb[n] || []).reduce((s, x) => s + x[1] + x[2], 0),
-    order = [...vars].sort((a, b) => wsum(b) - wsum(a) || (a < b ? -1 : 1)),
-    best = (n) => {
-      let bc = col[n],
-        bv = bc ? cost(n, bc) : Infinity;
-      COLS.forEach((c) => {
-        const v = cost(n, c);
-        if (v < bv - 1e-9) [bc, bv] = [c, v];
+function solveColors(g, cur, fixed, vars, stay, avoid) {
+  if (!vars.length) return Object.assign(Object.create(null), cur, fixed);
+  const allNames = [...new Set([...g.names, ...Object.keys(fixed), ...vars])],
+    N = allNames.length,
+    idOf = Object.create(null);
+  allNames.forEach((n, i) => {
+    idOf[n] = i;
+  });
+  const isVar = new Uint8Array(N),
+    varIds = vars.map((n) => {
+      const i = idOf[n];
+      isVar[i] = 1;
+      return i;
+    }),
+    curIdx = new Int8Array(N).fill(-1),
+    fixIdx = new Int8Array(N).fill(-1),
+    fixHex = Object.create(null);
+  allNames.forEach((n, i) => {
+    if (n in fixed) {
+      const low = String(fixed[n] || "").toLowerCase(),
+        ci = COL_IDX[low];
+      if (ci !== undefined) fixIdx[i] = ci;
+      else if (low) fixHex[i] = low;
+    }
+    if (cur[n]) {
+      const ci = COL_IDX[String(cur[n] || "").toLowerCase()];
+      if (ci !== undefined) curIdx[i] = ci;
+    }
+  });
+  const adj = Array.from({ length: N }, () => []),
+    edgeMap = Array.from({ length: N }, () => Object.create(null)),
+    extPen = Array.from({ length: N }, () => new Float64Array(C_LEN)),
+    extWorst = Array.from({ length: N }, () => new Float64Array(C_LEN));
+  if (Array.isArray(avoid)) {
+    allNames.forEach((n, i) => {
+      avoid.forEach((hm, age) => {
+        const ci = COL_IDX[String(hm[n] || "").toLowerCase()];
+        if (ci !== undefined) extPen[i][ci] += 0.35 * 0.82 ** age;
       });
-      return bc;
-    };
-  /* stay が 0 なら一から：重みの大きい科目から順に置く。stay があれば今の色から始め、困っている所だけ動かす。
-     そのあと、1科目ずつもっと良い色があれば動かすのを、動かなくなるまでくり返す */
-  const fresh = order.filter((n) => !stay || !COLS.includes(col[n]));
-  fresh.forEach((n) => delete col[n]);
-  fresh.forEach((n) => (col[n] = best(n)));
-  for (let pass = 0; pass < 30; pass++) {
-    let moved = false;
-    order.forEach((n) => {
-      const c = best(n);
-      if (c !== col[n]) [col[n], moved] = [c, true];
     });
-    if (!moved) break;
   }
-  Object.keys(fixed).forEach((n) => (col[n] = fixed[n]));
-  return col;
+  allNames.forEach((n, i) => {
+    for (const [m, w, sm, sp = 0] of g.nb[n] || []) {
+      const j = idOf[m];
+      if (j === undefined) continue;
+      if (fixHex[j]) {
+        for (let c = 0; c < C_LEN; c++) {
+          const cl = cClash(COLS[c], fixHex[j]);
+          extPen[i][c] += w * cl + sp * cSpread(COLS[c], fixHex[j]) + (COLS[c] === fixHex[j] ? sm : 0);
+          if (w >= 3.5 && cl > extWorst[i][c]) extWorst[i][c] = cl;
+        }
+      } else {
+        const e = [j, w, sm, sp];
+        adj[i].push(e);
+        edgeMap[i][j] = e;
+      }
+    }
+  });
+  const eCost = (e, c1, c2) => (e ? e[1] * CLASH_M[c1][c2] + e[3] * SPREAD_M[c1][c2] + (c1 === c2 ? e[2] : 0) : 0),
+    nodeCost = (st, i, c) => {
+      let s = PRIOR_V[c] + extPen[i][c] + (stay && curIdx[i] >= 0 && curIdx[i] !== c ? stay : 0);
+      const nb = adj[i];
+      for (let k = 0; k < nb.length; k++) {
+        const [j, w, sm, sp] = nb[k],
+          cj = st[j];
+        if (cj >= 0) s += w * CLASH_M[c][cj] + sp * SPREAD_M[c][cj] + (c === cj ? sm : 0);
+      }
+      return s;
+    },
+    totalCost = (st) => {
+      let s = 0,
+        worst = 0;
+      for (let idx = 0; idx < varIds.length; idx++) {
+        const i = varIds[idx],
+          c = st[i];
+        s += PRIOR_V[c] + extPen[i][c] + (stay && curIdx[i] >= 0 && curIdx[i] !== c ? stay : 0);
+        if (extWorst[i][c] > worst) worst = extWorst[i][c];
+        const nb = adj[i];
+        for (let k = 0; k < nb.length; k++) {
+          const [j, w, sm, sp] = nb[k],
+            cj = st[j];
+          if (cj < 0) continue;
+          if (!isVar[j] || i < j) {
+            s += w * CLASH_M[c][cj] + sp * SPREAD_M[c][cj] + (c === cj ? sm : 0);
+            if (w >= 3.5 && CLASH_M[c][cj] > worst) worst = CLASH_M[c][cj];
+          }
+        }
+      }
+      return s + worst * 1.5;
+    };
+
+  /* 1科目だけ決めるとき（bestColor）は全16色を厳密比較して最良の色を即座に返す */
+  if (varIds.length === 1) {
+    const st = new Int8Array(N).fill(-1);
+    for (let i = 0; i < N; i++) if (fixIdx[i] >= 0) st[i] = fixIdx[i];
+    const target = varIds[0];
+    let bc = 0,
+      bv = Infinity;
+    for (let c = 0; c < C_LEN; c++) {
+      st[target] = c;
+      const v = totalCost(st);
+      if (v < bv - 1e-9) {
+        bc = c;
+        bv = v;
+      }
+    }
+    const out = Object.assign(Object.create(null), cur, fixed);
+    out[allNames[target]] = COLS[bc];
+    return out;
+  }
+
+  /* 1科目変更（1-opt）＋ 2科目入替（2-opt）＋ 3科目巡回入替（3-opt）で局所解から抜け出す */
+  const refine = (st) => {
+    const M = varIds.length;
+    for (let pass = 0; pass < 35; pass++) {
+      let moved = false;
+      for (let a = 0; a < M; a++) {
+        const i = varIds[a];
+        let bc = st[i],
+          bv = nodeCost(st, i, bc);
+        for (let c = 0; c < C_LEN; c++) {
+          if (c === st[i]) continue;
+          const v = nodeCost(st, i, c);
+          if (v < bv - 1e-9) {
+            bc = c;
+            bv = v;
+          }
+        }
+        if (bc !== st[i]) {
+          st[i] = bc;
+          moved = true;
+        }
+      }
+      for (let a = 0; a < M; a++) {
+        const i = varIds[a];
+        for (let b = a + 1; b < M; b++) {
+          const j = varIds[b],
+            ci = st[i],
+            cj = st[j];
+          if (ci === cj) continue;
+          const before = nodeCost(st, i, ci) + nodeCost(st, j, cj);
+          st[i] = cj;
+          st[j] = ci;
+          const after = nodeCost(st, i, cj) + nodeCost(st, j, ci);
+          if (after < before - 1e-9) moved = true;
+          else {
+            st[i] = ci;
+            st[j] = cj;
+          }
+        }
+      }
+      if (!moved && M >= 3 && M <= 22) {
+        outer: for (let a = 0; a < M; a++) {
+          const i = varIds[a];
+          for (let b = a + 1; b < M; b++) {
+            const j = varIds[b];
+            if (st[i] === st[j]) continue;
+            const eij = edgeMap[i][j];
+            for (let d = b + 1; d < M; d++) {
+              const k = varIds[d],
+                ci = st[i],
+                cj = st[j],
+                ck = st[k];
+              if (ck === ci || ck === cj) continue;
+              const eik = edgeMap[i][k],
+                ejk = edgeMap[j][k],
+                tri = (x, y, z) => eCost(eij, x, y) + eCost(eik, x, z) + eCost(ejk, y, z),
+                base = nodeCost(st, i, ci) + nodeCost(st, j, cj) + nodeCost(st, k, ck) - tri(ci, cj, ck);
+              st[i] = cj;
+              st[j] = ck;
+              st[k] = ci;
+              if (nodeCost(st, i, cj) + nodeCost(st, j, ck) + nodeCost(st, k, ci) - tri(cj, ck, ci) < base - 1e-9) {
+                moved = true;
+                break outer;
+              }
+              st[i] = ck;
+              st[j] = ci;
+              st[k] = cj;
+              if (nodeCost(st, i, ck) + nodeCost(st, j, ci) + nodeCost(st, k, cj) - tri(ck, ci, cj) < base - 1e-9) {
+                moved = true;
+                break outer;
+              }
+              st[i] = ci;
+              st[j] = cj;
+              st[k] = ck;
+            }
+          }
+        }
+      }
+      if (!moved) break;
+    }
+    return st;
+  };
+
+  /* DSATUR＋後悔値（第1候補と第2候補の差が大きい詰まりやすい科目から先に決める）による初期配置 */
+  const buildSeed = (seedCol, startFromCur) => {
+    const st = new Int8Array(N).fill(-1);
+    for (let i = 0; i < N; i++) if (fixIdx[i] >= 0) st[i] = fixIdx[i];
+    if (startFromCur) for (const i of varIds) if (curIdx[i] >= 0) st[i] = curIdx[i];
+    const rem = varIds.filter((i) => st[i] < 0);
+    if (seedCol >= 0 && rem.length) {
+      let bestI = rem[0],
+        bestW = -1;
+      for (const i of rem) {
+        const w = adj[i].reduce((s, x) => s + x[1] + x[2] + x[3], 0);
+        if (w > bestW) {
+          bestW = w;
+          bestI = i;
+        }
+      }
+      if (adj[bestI].every(([j]) => st[j] < 0) && extPen[bestI].every((v) => v === 0)) st[bestI] = seedCol;
+      else {
+        let bc = 0,
+          bv = Infinity;
+        for (let c = 0; c < C_LEN; c++) {
+          const v = nodeCost(st, bestI, c);
+          if (v < bv - 1e-9) {
+            bc = c;
+            bv = v;
+          }
+        }
+        st[bestI] = bc;
+      }
+      rem.splice(rem.indexOf(bestI), 1);
+    }
+    while (rem.length) {
+      let pickPos = 0,
+        pickC = 0,
+        maxUrg = -Infinity;
+      for (let r = 0; r < rem.length; r++) {
+        const i = rem[r];
+        let b1 = Infinity,
+          b2 = Infinity,
+          bc = 0,
+          satW = 0;
+        for (const [j, w, sm, sp] of adj[i]) if (st[j] >= 0) satW += w + sm * 0.5 + sp;
+        for (let c = 0; c < C_LEN; c++) {
+          const v = nodeCost(st, i, c);
+          if (v < b1 - 1e-9) {
+            b2 = b1;
+            b1 = v;
+            bc = c;
+          } else if (v < b2 - 1e-9) b2 = v;
+        }
+        const urg = satW * 8 + b1 * 4 + (Number.isFinite(b2) ? (b2 - b1) * 3 : 0);
+        if (urg > maxUrg + 1e-9) {
+          maxUrg = urg;
+          pickPos = r;
+          pickC = bc;
+        }
+      }
+      st[rem[pickPos]] = pickC;
+      rem.splice(pickPos, 1);
+    }
+    return refine(st);
+  };
+
+  let bestSt = Int8Array.from(buildSeed(0, false)),
+    bestSc = totalCost(bestSt);
+  const tryCand = (st) => {
+    const sc = totalCost(st);
+    if (sc < bestSc - 1e-9) {
+      bestSc = sc;
+      bestSt = Int8Array.from(st);
+    }
+  };
+  if (stay) tryCand(buildSeed(-1, true));
+  for (const sc of [1, 2, 3, 4, 5, 6, 8, 14]) tryCand(buildSeed(sc, false));
+
+  const out = Object.assign(Object.create(null), cur);
+  for (const i of varIds) out[allNames[i]] = COLS[bestSt[i]];
+  Object.keys(fixed).forEach((n) => {
+    out[n] = fixed[n];
+  });
+  return out;
 }
 const nameColors = (terms) => {
   const cur = Object.create(null),
@@ -140,7 +459,7 @@ function autoColor(terms, stay) {
   const g = colorGraph(terms),
     { cur, fixed } = nameColors(terms),
     vars = g.names.filter((n) => !(n in fixed)),
-    col = solveColors(g, cur, fixed, vars, stay == null ? 0.5 : stay);
+    col = solveColors(g, cur, fixed, vars, stay == null ? 0.08 : stay);
   const seen = new Set();
   terms.forEach((t) =>
     Object.values(t.classes || {}).forEach((c) => {
@@ -150,6 +469,46 @@ function autoColor(terms, stay) {
     }),
   );
   return seen.size;
+}
+
+/* 画面の「色を振り直す」操作：まず見分けにくい箇所があればそこを整え、すでに十分見分けやすい状態なら履歴を避けて別の高コントラスト配色へ切り替える */
+let rollHist = [],
+  lastRollKey = "";
+function recolorCycle(terms) {
+  const g = colorGraph(terms),
+    { cur, fixed } = nameColors(terms),
+    vars = g.names.filter((n) => !(n in fixed));
+  if (!vars.length) return { n: 0, alt: false, locked: g.names.length > 0 };
+  const gk = JSON.stringify([
+    g.names,
+    g.nb,
+    Object.keys(fixed)
+      .sort()
+      .map((k) => k + ":" + fixed[k]),
+  ]);
+  if (gk !== lastRollKey) {
+    lastRollKey = gk;
+    rollHist = [];
+  }
+  if (!rollHist.length) {
+    const n0 = autoColor(terms);
+    if (n0) {
+      rollHist.unshift(nameColors(terms).cur);
+      return { n: n0, alt: false, locked: false };
+    }
+  }
+  rollHist.unshift(Object.assign(Object.create(null), cur));
+  if (rollHist.length > 6) rollHist.pop();
+  const col = solveColors(g, cur, fixed, vars, 0, rollHist),
+    seen = new Set();
+  terms.forEach((t) =>
+    Object.values(t.classes || {}).forEach((c) => {
+      if (!c || !c.name || !col[c.name] || c.color === col[c.name]) return;
+      c.color = col[c.name];
+      seen.add(c.name);
+    }),
+  );
+  return { n: seen.size, alt: true, locked: false };
 }
 
 /* 新しく置く授業（科目名 name、学期 tm の key の升目）にいちばん合う色。ほかの授業の色は変えない */

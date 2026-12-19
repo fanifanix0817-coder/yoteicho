@@ -210,7 +210,7 @@ async function gPull(auto, ignoreSel) {
     const d = await gRemote();
     /* 自動取り込みの待ち時間中にローカル編集・入力中・ダイアログ表示が起きたら上書きしない */
     if (auto && (gT || gDirty || dlg.cur || isEditingNow(ignoreSel))) return;
-    const firstEmpty = !g.base && gLocalEmpty(),
+    const firstEmpty = !g.base && !g.baseSrv && gLocalEmpty(),
       remAt = +d.updatedAt || 0,
       locAt = S.updatedAt || 0,
       base = g.base || 0,
@@ -218,7 +218,7 @@ async function gPull(auto, ignoreSel) {
       baseSrv = g.baseSrv || "",
       srvChanged = !!(baseSrv && srvAt && srvAt !== baseSrv);
     if (auto && !firstEmpty) {
-      if (base === 0) {
+      if (base === 0 && !baseSrv) {
         gst("この端末とGistの両方にデータがあります。設定のGist同期から「取り込む」か「送る」を選んでください。", true, true);
         return;
       }

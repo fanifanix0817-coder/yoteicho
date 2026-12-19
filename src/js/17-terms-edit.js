@@ -12,16 +12,31 @@ document.addEventListener("click", (e) => {
   const d = e.target.closest("[data-tdel]");
   if (d) {
     const id = d.closest("[data-tid]").dataset.tid,
-      i = S.terms.findIndex((x) => x.id === id);
-    if (i < 0) return;
-    snap();
-    const t = S.terms.splice(i, 1)[0];
-    if (t.id === view.ttSel) view.ttSel = null;
-    pruneOvr();
-    d.blur();
-    save();
-    rTerms(true);
-    toast(t.name + "を削除しました", true);
+      tm = S.terms.find((x) => x.id === id);
+    if (!tm) return;
+    const clsCnt = Object.values(tm.classes || {}).filter((c) => c && c.name).length,
+      go = () => {
+        const idx = S.terms.findIndex((x) => x.id === id);
+        if (idx < 0) return;
+        snap();
+        const t = S.terms.splice(idx, 1)[0];
+        if (t.id === view.ttSel) view.ttSel = null;
+        pruneOvr();
+        d.blur();
+        save();
+        rTerms(true);
+        toast(t.name + "を削除しました", true);
+      };
+    if (clsCnt)
+      ask(
+        "「" + tm.name + "」を削除しますか？",
+        "このクオーターに登録されている授業 " + clsCnt + "コマも削除されます。直後なら「元に戻す」で戻せます。",
+        "削除する",
+        go,
+        null,
+        { danger: true },
+      );
+    else go();
   }
 });
 $("#addt").onclick = () => {
@@ -172,14 +187,8 @@ $("#rmp").onclick = () => {
     );
   else go();
 };
-$("#prev").onclick = () => {
-  view.cm.setMonth(view.cm.getMonth() - 1);
-  keepFocus(rCal);
-};
-$("#next").onclick = () => {
-  view.cm.setMonth(view.cm.getMonth() + 1);
-  keepFocus(rCal);
-};
+$("#prev").onclick = () => shiftCalMonth(-1);
+$("#next").onclick = () => shiftCalMonth(1);
 $("#thism").onclick = () => {
   view.cm = new Date();
   view.cm.setDate(1);
@@ -187,10 +196,12 @@ $("#thism").onclick = () => {
   keepFocus(rCal);
 };
 $("#wprev").onclick = () => {
+  if (!view.wk0) view.wk0 = wkOf(new Date());
   view.wk0.setDate(view.wk0.getDate() - 7);
   keepFocus(rWeek);
 };
 $("#wnext").onclick = () => {
+  if (!view.wk0) view.wk0 = wkOf(new Date());
   view.wk0.setDate(view.wk0.getDate() + 7);
   keepFocus(rWeek);
 };

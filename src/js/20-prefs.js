@@ -57,12 +57,15 @@ $("#cfg-reset").onclick = () =>
     "初期値に戻す",
     () => {
       snap();
-      S.cfg = {};
+      const ul = {};
       ["theme", "fs", "paper", "dens"].forEach((k) => {
+        ul[k] = loc(k);
         try {
           localStorage.removeItem(LK + "-" + k);
         } catch (e) {}
       });
+      store.undoLoc = ul;
+      S.cfg = {};
       lookKey = "";
       save();
       route();
@@ -71,19 +74,24 @@ $("#cfg-reset").onclick = () =>
     null,
     { danger: true },
   );
-/* 授業の色を振り直す（自分で選んだ色は残す。変える必要のない色も残す） */
-$("#recolor").onclick = () => {
+/* 授業の色を振り直す（自分で選んだ色は残す。すでに十分見分けやすければ別の配色へ切り替える） */
+function doRecolor() {
   snap();
-  const n = autoColor(S.terms);
-  if (!n) {
+  const r = recolorCycle(S.terms);
+  if (!r.n) {
     store.undoArm = false;
     store.undoBuf = null;
-    toast("今の色のままで見分けやすくなっています", false);
+    toast(
+      r.locked ? "自分で選んだ色は固定されているため変更できる授業がありません" : "今の色のままで見分けやすくなっています",
+      false,
+    );
     return;
   }
   save();
-  toast(n + "科目の色を変えました", true);
-};
+  toast(r.alt ? "別の配色に振り直しました（" + r.n + "科目）" : r.n + "科目の色を変えました", true);
+}
+$("#recolor").onclick = doRecolor;
+if ($("#tt-recolor")) $("#tt-recolor").onclick = doRecolor;
 /* スマホ：右下の＋で、予定か課題かを選んで追加する（カレンダーでは選んでいる日に。タイムスケジュールモードでは項目を追加） */
 $("#fab").onclick = () => {
   if (isSchedMode()) {
@@ -140,11 +148,11 @@ $("#fab").onclick = () => {
           view.agOff += s;
           keepFocus(rToday);
         } else if (v === "week") {
+          if (!view.wk0) view.wk0 = wkOf(new Date());
           view.wk0.setDate(view.wk0.getDate() + 7 * s);
           keepFocus(rWeek);
         } else if (v === "calendar") {
-          view.cm.setMonth(view.cm.getMonth() + s);
-          keepFocus(rCal);
+          shiftCalMonth(s);
         }
       },
       { passive: true },

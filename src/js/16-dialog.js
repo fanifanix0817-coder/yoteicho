@@ -26,7 +26,9 @@ const taskForm = (o, names) =>
 const eventForm = (o, ex) =>
   html`<label for="f-title">内容<span class="req">必須</span></label><input id="f-title" required value="${o.title}"><div class="row2"><div><label for="f-date">${
     o.repeat ? "くり返しの開始日" : "開始日"
-  }<span class="req">必須</span></label><input id="f-date" type="date" required value="${o.date}"></div><div id="f-edw"${o.repeat ? raw(" hidden") : ""}><label for="f-edate">終了日</label><div class="dc"><input id="f-edate" type="date" min="${o.date}" value="${
+  }<span class="req">必須</span></label><input id="f-date" type="date" required value="${o.date}"></div><div id="f-edw"${o.repeat ? raw(" hidden") : ""}><label for="f-edate">終了日</label><div class="dc"><input id="f-edate" type="date" min="${
+    reD.test(o.date) ? addD(o.date, 1) : o.date
+  }" value="${
     o.endDate
   }"><button type="button" class="clr" data-clr="f-edate" aria-label="終了日を消す">✕</button></div></div><div id="f-uw"${
     o.repeat ? "" : raw(" hidden")
@@ -83,6 +85,9 @@ function captureMd() {
     fields: dlg.cur.view ? null : fields,
     col: md.dataset.col || "",
     picked: md.dataset.picked || "",
+    attDirty: md.dataset.attDirty || "",
+    attA: !dlg.cur.view && $("#att-a") ? $("#att-a").textContent : null,
+    attL: !dlg.cur.view && $("#att-l") ? $("#att-l").textContent : null,
   };
 }
 function restoreMd(st) {
@@ -102,6 +107,9 @@ function restoreMd(st) {
   });
   md.dataset.col = st.col || "";
   md.dataset.picked = st.picked || "";
+  md.dataset.attDirty = st.attDirty || "";
+  if (st.attA != null && $("#att-a")) $("#att-a").textContent = st.attA;
+  if (st.attL != null && $("#att-l")) $("#att-l").textContent = st.attL;
   $$("#md [data-col]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.col === (st.col || ""))));
   const rep = $("#f-rep");
   if (rep) {
@@ -118,20 +126,25 @@ function restoreMd(st) {
   }
   const fd = $("#f-date");
   if (fd && fd.value) {
-    ["f-edate", "f-until"].forEach((i) => {
-      const x = $("#" + i);
-      if (x) x.min = fd.value;
-    });
+    const ed = $("#f-edate"),
+      ut = $("#f-until");
+    if (ed) ed.min = c.kind === "event" && reD.test(fd.value) ? addD(fd.value, 1) : fd.value;
+    if (ut) ut.min = fd.value;
   }
 }
 /* タイムスケジュール（イベント）作成の入力欄 */
 const schedEventForm = (o) =>
   html`<label for="f-title">イベント名<span class="req">必須</span></label><input id="f-title" required value="${o.name}" placeholder="例：夏合宿・学園祭・旅行"><div class="row2"><div><label for="f-date">開始日<span class="req">必須</span></label><input id="f-date" type="date" required value="${o.start}"></div><div><label for="f-edate">終了日<span class="req">必須</span></label><input id="f-edate" type="date" required min="${o.start}" value="${o.end}"></div></div><p class="hint">既定で3日間に設定しています。1日〜31日まで設定できます。</p>`;
-/* 追加ダイアログの既定日付：カレンダー選択日や「今日」画面で移動中の日を自動で引き継ぐ */
+/* 追加ダイアログの既定日付：カレンダー選択日・「今日」画面の移動日・「週」画面の別週初日を自動で引き継ぐ */
 function defaultAddDate() {
   const cv = curView();
   if (cv === "calendar") return view.sel;
   if (cv === "today" && view.agOff) return addD(today(), view.agOff);
+  if (cv === "week" && view.wk0) {
+    const w0 = ymd(view.wk0),
+      td = today();
+    if (td < w0 || td > addD(w0, 6)) return w0;
+  }
   return "";
 }
 function openMd(kind, id, preset, ctx) {
@@ -196,7 +209,7 @@ function openMd(kind, id, preset, ctx) {
         dlg.cur = { kind, id, ds: ctx.ds || "", view: true };
         const dateStr =
           jd(ex.date) + (!ex.repeat && ex.endDate && ex.endDate !== ex.date ? " 〜 " + jd(ex.endDate) : "");
-        const timeStr = ex.start ? ex.start + (ex.end ? "〜" + ex.end : "") : "終日";
+        const timeStr = ex.start ? ex.start + (ex.end ? "〜" + (overnight(ex) ? "翌" : "") + ex.end : "") : "終日";
         const flags = [isExam(ex) ? "試験" : "", ex.imp ? "大事な予定" : ""].filter(Boolean).join("・");
         md.innerHTML = html`<h3 id="md-h" class="dvh"><span class="tag">予定</span><span>${ex.title}</span></h3><dl class="dv"><div><dt>日時</dt><dd class="dvt">${dateStr}　${timeStr}</dd></div>${
           ex.repeat
@@ -333,13 +346,20 @@ function openMd(kind, id, preset, ctx) {
     }
     dlg.cur.scId = scCur.id;
     const ex = itId ? scCur.items.find((x) => x.id === itId) : null;
+    const wkDate = (() => {
+      if (curView() !== "week" || !view.wk0) return "";
+      const w0 = ymd(view.wk0),
+        w6 = addD(w0, 6),
+        td = today();
+      if (td >= w0 && td <= w6 && td >= scCur.start && td <= scCur.end) return td;
+      if (w6 >= scCur.start && w0 <= scCur.end) return w0 > scCur.start ? w0 : scCur.start;
+      return "";
+    })();
     const d0 =
       preset ||
       (curView() === "today"
         ? addD(today(), view.agOff)
-        : today() >= scCur.start && today() <= scCur.end
-          ? today()
-          : scCur.start);
+        : wkDate || (today() >= scCur.start && today() <= scCur.end ? today() : scCur.start));
     const slot = nextSchedSlot(scCur, d0),
       rawEndVal = ex ? schedEnd(ex) : ctx.end || slot.end,
       end24 = rawEndVal === "24:00";
@@ -376,6 +396,7 @@ function openMd(kind, id, preset, ctx) {
   md.innerHTML = html`${h}`;
   md.dataset.col = o.color || "";
   md.dataset.picked = "";
+  md.dataset.attDirty = "";
   if (kind === "task") $("#f-st").value = o.status === "doing" ? "doing" : "";
   if (kind === "event") $("#f-rep").value = o.repeat || "";
   showOv();

@@ -13,6 +13,7 @@ function toast(t, undo) {
     $("#toast").classList.remove("on");
     if (undo) {
       store.undoBuf = null;
+      store.undoLoc = null;
     }
   }, 6000);
 }
@@ -64,12 +65,25 @@ function del() {
 }
 $("#undo").onclick = () => {
   if (!store.undoBuf) return;
-  const b = store.undoBuf;
+  const b = store.undoBuf,
+    ul = store.undoLoc;
   store.undoBuf = null;
+  store.undoLoc = null;
   /* Safariではボタンを押しても一覧の入力欄からフォーカスが外れないため、ここで外して一覧も描き直す */
   const ae = document.activeElement;
   if (ae instanceof HTMLElement && $("#lt").contains(ae)) ae.blur();
+  if (ul) {
+    Object.keys(ul).forEach((k) => {
+      try {
+        if (ul[k]) localStorage.setItem(LK + "-" + k, ul[k]);
+        else localStorage.removeItem(LK + "-" + k);
+      } catch (e) {}
+    });
+    lookKey = "";
+  }
   S = norm(JSON.parse(b));
+  delete S.migrated;
+  store.futureLock = !!S.futureV;
   save();
   if (dlg.cur && dlg.cur.view) openMd(dlg.cur.kind, dlg.cur.id, null, { ds: dlg.cur.ds });
   $("#toast").classList.remove("on");

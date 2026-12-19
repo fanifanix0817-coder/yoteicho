@@ -7,12 +7,12 @@ $("#md").addEventListener("click", (e) => {
     $$("[data-col]").forEach((b) => b.setAttribute("aria-pressed", String(b === c)));
   }
   const a = e.target.closest("[data-att]");
-  if (a && dlg.cur && dlg.cur.cls && safeKey(dlg.cur.cls)) {
-    const r = hasOwn(S.att, dlg.cur.cls) ? S.att[dlg.cur.cls] : (S.att[dlg.cur.cls] = { a: 0, l: 0 }),
-      k = a.dataset.att;
-    r[k] = Math.max(0, (+r[k] || 0) + +a.dataset.d);
-    $("#att-" + k).textContent = r[k];
-    save();
+  if (a && dlg.cur && dlg.cur.kind === "class") {
+    const el = $("#att-" + a.dataset.att);
+    if (el) {
+      el.textContent = String(Math.max(0, (+el.textContent || 0) + +a.dataset.d));
+      $("#md").dataset.attDirty = "1";
+    }
     return;
   }
   const cl = e.target.closest("[data-clr]");
@@ -31,11 +31,13 @@ $("#md").addEventListener("click", (e) => {
       const x = $("#" + i);
       if (x && reD.test(x.value)) x.value = addD(x.value, n);
     });
-    const fd = $("#f-date");
-    ["f-edate", "f-until"].forEach((i) => {
-      const x = $("#" + i);
-      if (x) x.min = fd.value;
-    });
+    const fd = $("#f-date"),
+      ed = $("#f-edate"),
+      ut = $("#f-until");
+    if (fd) {
+      if (ed) ed.min = dlg.cur && dlg.cur.kind === "event" && reD.test(fd.value) ? addD(fd.value, 1) : fd.value;
+      if (ut) ut.min = fd.value;
+    }
     toast("日付を" + n + "日後ろへずらしました（保存で確定）", false);
     return;
   }
@@ -126,6 +128,7 @@ $("#md").addEventListener("click", (e) => {
   }
 });
 $("#md").addEventListener("input", (e) => {
+  if (e.target && e.target.id === "f-amax") $("#md").dataset.attDirty = "1";
   if (e.target && e.target.getAttribute && e.target.getAttribute("aria-invalid"))
     e.target.removeAttribute("aria-invalid");
 });
@@ -146,14 +149,19 @@ $("#md").addEventListener("change", (e) => {
     }
   }
   if (t.id === "f-date") {
-    ["f-edate", "f-until"].forEach((i) => {
-      const x = $("#" + i);
-      if (x) {
-        x.min = t.value;
-        if (x.value && x.value < t.value)
-          x.value = dlg.cur && dlg.cur.kind === "sched-event" && reD.test(t.value) ? addD(t.value, 2) : "";
-      }
-    });
+    const isEv = dlg.cur && dlg.cur.kind === "event",
+      ed = $("#f-edate"),
+      ut = $("#f-until");
+    if (ed) {
+      const minEd = isEv && reD.test(t.value) ? addD(t.value, 1) : t.value;
+      ed.min = minEd;
+      if (ed.value && (isEv ? ed.value <= t.value : ed.value < t.value))
+        ed.value = dlg.cur && dlg.cur.kind === "sched-event" && reD.test(t.value) ? addD(t.value, 2) : "";
+    }
+    if (ut) {
+      ut.min = t.value;
+      if (ut.value && ut.value < t.value) ut.value = "";
+    }
   }
 });
 $("#ov").addEventListener("click", (e) => {
@@ -268,9 +276,19 @@ $("#md").addEventListener("submit", (e) => {
       if (pick || (!md.dataset.picked && same.some((c) => c.pick))) tm.classes[ck].pick = true;
     } else delete tm.classes[ck];
     /* 科目名を変えたら、出欠の記録も新しい名前へ移す（同じ旧名の授業が残っていれば旧名の記録も残す） */
-    if (dlg.cur.cls && safeKey(n) && n !== dlg.cur.cls && hasOwn(S.att, dlg.cur.cls) && !hasOwn(S.att, n)) {
-      S.att[n] = Object.assign({}, S.att[dlg.cur.cls]);
-      if (!sameCls(dlg.cur.cls).length) delete S.att[dlg.cur.cls];
+    if (dlg.cur.cls && safeKey(n) && $("#f-amax")) {
+      const aVal = Math.max(0, parseInt($("#att-a")?.textContent || "0", 10) || 0),
+        lVal = Math.max(0, parseInt($("#att-l")?.textContent || "0", 10) || 0),
+        mx = parseInt(v("f-amax"), 10),
+        mv = mx > 0 ? mx : 0;
+      if (n === dlg.cur.cls || !hasOwn(S.att, n) || md.dataset.attDirty) {
+        if (aVal > 0 || lVal > 0 || mv > 0) {
+          const r = { a: aVal, l: lVal };
+          if (mv > 0) r.max = mv;
+          S.att[n] = r;
+        } else delete S.att[n];
+      }
+      if (n !== dlg.cur.cls && hasOwn(S.att, dlg.cur.cls) && !sameCls(dlg.cur.cls).length) delete S.att[dlg.cur.cls];
     }
     /* 旧名の授業がどこにも残っていなければ、課題の「科目」も新しい名前に直す（時間割の課題数・授業の課題一覧から外れないように） */
     if (dlg.cur.cls && n && n !== dlg.cur.cls && !sameCls(dlg.cur.cls).length)
@@ -279,15 +297,6 @@ $("#md").addEventListener("submit", (e) => {
       });
     /* 授業を消したら、その升目の日ごとの変更（休講・教室）も消す */
     if (!n) pruneOvr();
-    if (dlg.cur.cls && safeKey(n) && $("#f-amax")) {
-      const mx = parseInt(v("f-amax"), 10),
-        mv = mx > 0 ? mx : 0,
-        cur = hasOwn(S.att, n) ? S.att[n] : null;
-      if (mv > 0 || (cur && ((cur.a || 0) > 0 || (cur.l || 0) > 0))) {
-        const r = (S.att[n] = cur || { a: 0, l: 0 });
-        r.max = mv;
-      } else delete S.att[n];
-    }
     if (dlg.cur.okd) {
       const key = ovk(dlg.cur.ds, ck),
         ov = {};

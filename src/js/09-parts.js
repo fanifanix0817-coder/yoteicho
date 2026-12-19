@@ -76,7 +76,7 @@ function agendaHTML(ds, opt) {
       rows = it.concat(gaps).sort(byRow);
     }
   }
-  if (opt.gaps && isT && !it.some((x) => x.kind !== "task" && !x.cancelled && isNow(ds, x.s, x.e)))
+  if (opt.gaps && isT && !it.some((x) => x.kind !== "task" && !x.cancelled && !x.allday && isNow(ds, x.s, x.e)))
     rows = rows.concat([{ nowl: true, s: n }]).sort(byRow);
   return html`${nh}${rows.map((x) => {
     if (x.nowl) return html`<li class="nowl" aria-label="現在時刻 ${x.s}"><span>いま ${x.s}</span></li>`;
@@ -86,8 +86,8 @@ function agendaHTML(ds, opt) {
           ? html`・<span class="sug" data-k="task" data-id="${x.sug.id}" tabindex="0" role="button">「${x.sug.title}」（締切 ${jd(x.sug.due)}）に使えます</span>`
           : ""
       }</div></li>`;
-    const cur = x.kind !== "task" && !x.cancelled && isNow(ds, x.s, x.e),
-      past = isT && x.s && (x.kind === "task" ? x.s : endOf(x.s, x.e)) <= n && !cur;
+    const cur = x.kind !== "task" && !x.cancelled && !x.allday && isNow(ds, x.s, x.e),
+      past = isT && x.s && !x.allday && (x.kind === "task" ? x.s : endOf(x.s, x.e)) <= n && !cur;
     return html`<li tabindex="0" class="${(cur ? "now" : past ? "past" : "") + (x.done ? " done" : "") + (x.cancelled ? " cx" : "")}" data-k="${x.kind}" data-id="${x.id || x.key}" data-ds="${ds}"><div class="t">${timeCell(x)}</div><div><div class="ti">${
       cur ? html`<span class="live">${x.rng ? "進行中" : "進行中・終了まで" + dur(leftEndM(x))}</span>` : ""
     }${tagOf(x)}${x.warn ? html`<span class="tag due">欠席 ${x.warn}</span>` : ""}${x.title}</div>${

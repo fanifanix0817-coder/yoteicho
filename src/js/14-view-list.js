@@ -37,7 +37,7 @@ function rList() {
   }
   const nowIds = new Set(
     itemsOn(td)
-      .filter((x) => x.kind === "event" && isNow(td, x.s, x.e))
+      .filter((x) => x.kind === "event" && !x.allday && isNow(td, x.s, x.e))
       .map((x) => x.id),
   );
   /* 過去の月の判定は「終わり」で見る（月をまたぐ複数日予定・続いているくり返し予定を隠さない） */
@@ -131,7 +131,7 @@ function rList() {
         v = rp ? o.until : o.endDate,
         lb = rp ? "くり返しの終わり" : "終了日";
       return v
-        ? html`<div class="dc">${inp("ed", v, "date", lb, html` min="${o.date}"`)}<button type="button" class="clr" data-lclr aria-label="${lb}を消す">✕</button></div>`
+        ? html`<div class="dc">${inp("ed", v, "date", lb, html` min="${rp ? o.date : addD(o.date, 1)}"`)}<button type="button" class="clr" data-lclr aria-label="${lb}を消す">✕</button></div>`
         : "";
     };
     const addB = (o) => {

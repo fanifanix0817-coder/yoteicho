@@ -908,6 +908,376 @@ setTimeout(async () => {
       calInheritedDue,
     ], [false, false, "2026-12-18", "2026-12-18"]);
 
+    // 11. 追加コードレビュー修正の回帰テスト
+    // 11-1. IME変換中の Escape でモーダルが閉じず、一覧編集の変換確定 Enter で blur しない
+    T.openMd("event", null, "2026-12-10");
+    doc.querySelector("#f-title").value = "変換中";
+    const escComp = new dom.window.KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+    Object.defineProperty(escComp, "isComposing", { value: true });
+    dom.window.dispatchEvent(escComp);
+    const stayedOpenOnImeEsc = !!T.dlg.cur && doc.querySelector("#f-title")?.value === "変換中";
+    T.closeMd(true);
+
+    // 11-2. 複数日の終日予定は「進行中」にならず現在時刻線を消さない・nowbarクリックでagOffが今日へ戻る・日またぎ閲覧に「翌」表示・終了日min予防
+    T.S = T.norm({
+      v: T.DATA_V,
+      events: [
+        { id: "all3", title: "学園祭期間", date: "2026-12-01", endDate: "2026-12-03" },
+        { id: "ovView", title: "夜間メンテ", date: "2026-12-05", start: "22:00", end: "02:00" },
+      ],
+    });
+    dom.window.location.hash = "#today";
+    T.view.agOff = 3;
+    T.route();
+    const nbAll3 = doc.querySelector("#nowbar").textContent;
+    doc.querySelector('#nowbar a[data-ag="0"]').click();
+    const agAfterNbClick = T.view.agOff;
+    const agAll3Html = String(T.agendaHTML("2026-12-02", { gaps: true }));
+    T.openMd("event", "ovView");
+    const ovDetailText = doc.querySelector("#md").textContent;
+    T.closeMd(true);
+    T.openMd("event", null, "2026-12-10");
+    const minEndDate = doc.querySelector("#f-edate")?.min;
+    T.closeMd(true);
+    eq("複数日終日予定の非進行中扱い・nowbar今日復帰・日またぎ翌表示・終了日min", [
+      StayedAndNowCheck(),
+      agAfterNbClick,
+      agAll3Html.includes('class="nowl"') && !agAll3Html.includes("進行中"),
+      ovDetailText.includes("22:00〜翌02:00"),
+      minEndDate,
+    ], [true, 0, true, true, "2026-12-11"]);
+    function StayedAndNowCheck() {
+      return stayedOpenOnImeEsc && nbAll3.includes("今日") && !nbAll3.includes("進行中");
+    }
+
+    // 11-3. 授業編集モーダルの出欠キャンセル保護・保存Undo・上限空欄削除・授業ありQ削除確認・当日教室変更の時間割反映
+    T.S = T.norm({
+      v: T.DATA_V,
+      terms: [
+        {
+          id: "t1",
+          name: "3Q",
+          start: "2026-10-01",
+          end: "2026-12-31",
+          classes: { "wed-2": { name: "線形代数", room: "101", color: "#2b63a8" } },
+        },
+        { id: "t2", name: "空Q", start: "2027-01-01", end: "2027-03-31", classes: {} },
+      ],
+      att: { 線形代数: { a: 1, l: 0, max: 4 } },
+      ovr: { "2026-12-02|wed-2": { room: "305" } },
+    });
+    T.openMd("class", "t1|wed-2", null, { edit: true });
+    doc.querySelector('#md [data-att="a"][data-d="1"]').click();
+    doc.querySelector("#f-x").click();
+    const attAfterCancel = T.S.att["線形代数"].a;
+    T.openMd("class", "t1|wed-2", null, { edit: true });
+    doc.querySelector('#md [data-att="a"][data-d="1"]').click();
+    doc.querySelector("#f-amax").value = "";
+    doc.querySelector("#f-amax").dispatchEvent(new dom.window.Event("input", { bubbles: true }));
+    doc.querySelector("#md").dispatchEvent(new dom.window.Event("submit", { cancelable: true }));
+    const attAfterSave = [T.S.att["線形代数"].a, "max" in T.S.att["線形代数"]];
+    doc.querySelector("#undo").click();
+    const attAfterUndo = [T.S.att["線形代数"].a, T.S.att["線形代数"].max];
+    dom.window.location.hash = "#timetable";
+    T.view.ttEdit = true;
+    T.route();
+    const ttTodayRoom = doc.querySelector('#tt [data-cell="t1|wed-2"] .r')?.textContent;
+    doc.querySelector('#terms [data-tid="t1"] [data-tdel]').click();
+    const askedNonEmptyTerm = !!T.dlg.cur && T.dlg.cur.kind === "confirm" && T.S.terms.length === 2;
+    T.closeMd(true);
+    doc.querySelector('#terms [data-tid="t2"] [data-tdel]').click();
+    const deletedEmptyTerm = !T.dlg.cur && T.S.terms.length === 1;
+    T.view.ttEdit = false;
+    eq("出欠キャンセル保護とUndo・上限削除・当日教室の時間割表示・授業ありQ削除確認", [
+      attAfterCancel,
+      attAfterSave,
+      attAfterUndo,
+      ttTodayRoom,
+      askedNonEmptyTerm,
+      deletedEmptyTerm,
+    ], [1, [2, false], [1, 4], "305", true, true]);
+
+    // 11-4. normとJSONマージの整合性（空授業/0限/pick偽除外・スケジュール逆転時刻除外と期間自動拡張）・検索の授業優先・GistのupdatedAtなし再pull・設定初期化Undo・透明背景の明暗判定
+    const nFix = T.norm({
+      v: T.DATA_V,
+      terms: [
+        {
+          id: "t1",
+          name: "Q1",
+          start: "2026-10-01",
+          end: "2026-12-31",
+          classes: {
+            "mon-0": { name: "ゼロ限" },
+            "mon-1": { name: "   ", room: "101" },
+            "mon-2": { name: "化学", pick: "false" },
+          },
+        },
+      ],
+      schedules: [
+        {
+          id: "scM",
+          name: "合宿",
+          start: "2026-12-02",
+          end: "2026-12-03",
+          items: [{ id: "i1", date: "2026-12-04", start: "14:00", end: "13:00", title: "延長日" }],
+        },
+      ],
+    });
+    T.S = T.norm({
+      v: T.DATA_V,
+      schedules: [{ id: "scM", name: "合宿", start: "2026-12-02", end: "2026-12-03", items: [] }],
+    });
+    T.importJSON(
+      JSON.stringify({
+        v: T.DATA_V,
+        schedules: [
+          {
+            id: "scM",
+            name: "合宿",
+            start: "2026-12-02",
+            end: "2026-12-05",
+            items: [
+              { id: "okIt", date: "2026-12-05", start: "10:00", end: "11:00", title: "最終日" },
+              { id: "farIt", date: "2027-03-01", start: "10:00", end: "11:00", title: "遠すぎ" },
+            ],
+          },
+        ],
+      }),
+    );
+    doc.querySelector("#f-alt").click();
+    const mergedSc = [T.S.schedules[0].end, T.S.schedules[0].items.map((x) => x.id)];
+
+    // 検索で65件の過去課題があっても授業が先頭に出て切り捨てられない
+    T.S = T.norm({
+      v: T.DATA_V,
+      terms: [
+        {
+          id: "t1",
+          name: "3Q",
+          start: "2026-10-01",
+          end: "2026-12-31",
+          classes: { "mon-1": { name: "英語I", color: "#2b63a8" } },
+        },
+      ],
+      tasks: Array.from({ length: 65 }, (_, i) => ({
+        id: "tk" + i,
+        title: "英語小テスト" + i,
+        course: "英語I",
+        due: "2026-10-10",
+        done: true,
+      })),
+    });
+    T.openSearch();
+    doc.querySelector("#sq").value = "英語";
+    T.srch();
+    const firstSrHasClass = !!doc.querySelector("#sr li[data-cell]");
+    T.closeMd(true);
+
+    // Gistで updatedAt が 0 のデータを手動pullした直後の自動pullで初回未接続エラーにならない
+    dom.window.fetch = async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        updated_at: "2026-12-02T02:00:00Z",
+        files: {
+          "yoteicho.json": {
+            content: JSON.stringify({ v: T.DATA_V, events: [{ id: "g0", title: "旧Gist", date: "2026-12-05" }], tasks: [] }),
+          },
+        },
+      }),
+    });
+    T.gset({ tok: "tok1", id: "g1", base: 0, baseSrv: "", auto: true });
+    await T.gPull(false);
+    await T.gPull(true);
+    const noFalseFirstConnErr = doc.querySelector("#sync").hidden === true;
+    T.gset({ tok: "", id: "", base: 0, baseSrv: "", auto: false });
+
+    // 設定を初期値に戻す → 元に戻す で端末表示設定も復元される
+    dom.window.localStorage.setItem("yoteicho-v1-paper", "kinari");
+    dom.window.localStorage.setItem("yoteicho-v1-fs", "l");
+    T.S.cfg = { accent: "ao" };
+    doc.querySelector("#cfg-reset").click();
+    doc.querySelector("#md .pri").click();
+    const afterCfgReset = [dom.window.localStorage.getItem("yoteicho-v1-paper"), T.S.cfg.accent];
+    doc.querySelector("#undo").click();
+    const afterCfgUndo = [
+      dom.window.localStorage.getItem("yoteicho-v1-paper"),
+      dom.window.localStorage.getItem("yoteicho-v1-fs"),
+      T.S.cfg.accent,
+    ];
+    dom.window.localStorage.removeItem("yoteicho-v1-paper");
+    dom.window.localStorage.removeItem("yoteicho-v1-fs");
+    dom.window.localStorage.removeItem("yoteicho-v1-theme");
+    const darkOnTransparent = T.isDarkNow();
+
+    eq("norm/JSONマージ保護・検索の授業優先・updatedAtなしGist同期・設定初期化Undo・透明背景明暗", [
+      Object.keys(nFix.terms[0].classes),
+      "pick" in nFix.terms[0].classes["mon-2"],
+      [nFix.schedules[0].end, nFix.schedules[0].items[0].end],
+      mergedSc,
+      firstSrHasClass,
+      noFalseFirstConnErr,
+      afterCfgReset,
+      afterCfgUndo,
+      darkOnTransparent,
+    ], [
+      ["mon-2"],
+      false,
+      ["2026-12-04", ""],
+      ["2026-12-05", ["okIt"]],
+      true,
+      true,
+      [null, undefined],
+      ["kinari", "l", "ao"],
+      false,
+    ]);
+
+    // 11-5. 配色アルゴリズム改良：黒地で潰れる同系色回避・2-opt入替による局所解脱出・別Q影響からの独立・空きコマ挟み隣接・3桁hex対応
+    const dSameHue = Math.max(T.cDist("#237a57", "#2d5e3e"), T.cDist("#2b63a8", "#3b4d99")), // 常盤-深緑, 紺青-群青
+      dCrossHue = T.cDist("#237a57", "#2b63a8"), // 常盤-紺青
+      d3Hex = T.cDist("#f00", "#ff0000");
+    // 1-optでは動かせない初期配置（mon-1:紺青, mon-2:群青, thu-4:琥珀, thu-5:柿茶）をautoColor(デフォルトstay)が入替で解消する
+    const tmSwap = {
+      id: "tsw",
+      name: "Q1",
+      start: "2026-04-01",
+      end: "2026-07-31",
+      classes: {
+        "mon-1": { name: "A", color: "#2b63a8" },
+        "mon-2": { name: "B", color: "#3b4d99" },
+        "thu-4": { name: "C", color: "#b88218" },
+        "thu-5": { name: "D", color: "#c26227" },
+      },
+    };
+    const beforeWorst = Math.min(
+      T.cDist(tmSwap.classes["mon-1"].color, tmSwap.classes["mon-2"].color),
+      T.cDist(tmSwap.classes["thu-4"].color, tmSwap.classes["thu-5"].color),
+    );
+    T.autoColor([tmSwap]);
+    const afterWorst = Math.min(
+      T.cDist(tmSwap.classes["mon-1"].color, tmSwap.classes["mon-2"].color),
+      T.cDist(tmSwap.classes["thu-4"].color, tmSwap.classes["thu-5"].color),
+    );
+    // 空きコマ挟み（mon-1 と mon-3、mon-2 空き）が同じ曜日の離れた非連続（mon-1 と mon-5、間に mon-3 あり）より強い重みを持つ
+    const gGap = T.colorGraph([
+      {
+        id: "tg",
+        name: "Q",
+        start: "2026-04-01",
+        end: "2026-07-31",
+        classes: {
+          "mon-1": { name: "朝", color: T.COLS[0] },
+          "mon-3": { name: "昼", color: T.COLS[1] },
+          "mon-5": { name: "夕", color: T.COLS[2] },
+        },
+      },
+    ]);
+    const w13 = gGap.nb["朝"].find((x) => x[0] === "昼")[1],
+      w15 = gGap.nb["朝"].find((x) => x[0] === "夕")[1];
+    // 別Qに10科目あっても、今Q（6科目）が鈍色（#646b75）に追い込まれたり同色が重複したりしない
+    const tmQ1 = {
+      id: "tq1",
+      name: "1Q",
+      start: "2026-04-01",
+      end: "2026-05-31",
+      classes: {
+        "mon-1": { name: "Q1_1", color: T.COLS[0] },
+        "mon-2": { name: "Q1_2", color: T.COLS[0] },
+        "tue-1": { name: "Q1_3", color: T.COLS[0] },
+        "tue-2": { name: "Q1_4", color: T.COLS[0] },
+        "wed-1": { name: "Q1_5", color: T.COLS[0] },
+        "wed-2": { name: "Q1_6", color: T.COLS[0] },
+      },
+    };
+    const tmQ2 = {
+      id: "tq2",
+      name: "2Q",
+      start: "2026-06-01",
+      end: "2026-07-31",
+      classes: Object.fromEntries(
+        Array.from({ length: 10 }, (_, i) => [
+          ["mon", "tue", "wed", "thu", "fri"][i % 5] + "-" + (1 + Math.floor(i / 5)),
+          { name: "Q2_" + i, color: T.COLS[0] },
+        ]),
+      ),
+    };
+    T.autoColor([tmQ1, tmQ2], 0);
+    const q1Cols = Object.values(tmQ1.classes).map((c) => c.color);
+    eq("配色改良：黒地同系色反発・2-opt局所解脱出・空きコマ直結重み・別Q非干渉・3桁hex", [
+      dSameHue < 0.06 && dCrossHue > 0.14,
+      d3Hex === 0,
+      afterWorst > beforeWorst * 2,
+      w13 > w15,
+      new Set(q1Cols).size === 6 && !q1Cols.includes("#646b75"),
+    ], [true, true, true, true, true]);
+
+    // 11-6. 時間割編集モードの「色を振り直す」巡回＆Undo・週画面の別週既定日・カレンダー月移動の選択日追従
+    T.S = T.norm({
+      v: T.DATA_V,
+      terms: [
+        {
+          id: "t1",
+          name: "3Q",
+          start: "2026-10-01",
+          end: "2026-12-31",
+          classes: {
+            "mon-1": { name: "固定科目", color: T.COLS[0], pick: true },
+            "mon-2": { name: "科目B", color: T.COLS[1] },
+            "tue-1": { name: "科目C", color: T.COLS[2] },
+            "tue-2": { name: "科目D", color: T.COLS[3] },
+          },
+        },
+      ],
+    });
+    dom.window.location.hash = "#timetable";
+    T.route();
+    const hiddenInViewMode = doc.querySelector("#tt-recolor").hidden === true;
+    doc.querySelector("#tt-edit").click();
+    const visibleInEditMode = doc.querySelector("#tt-recolor").hidden === false;
+    const snapCols = () =>
+      ["mon-1", "mon-2", "tue-1", "tue-2"].map((k) => T.S.terms[0].classes[k].color).join(",");
+    const c0 = snapCols();
+    doc.querySelector("#tt-recolor").click();
+    const c1 = snapCols();
+    doc.querySelector("#tt-recolor").click();
+    const c2 = snapCols();
+    doc.querySelector("#tt-recolor").click();
+    const c3 = snapCols();
+    const fixedKept = T.S.terms[0].classes["mon-1"].color === T.COLS[0];
+    doc.querySelector("#undo").click();
+    const undoneToC2 = snapCols() === c2;
+    doc.querySelector("#tt-edit").click();
+
+    // 週画面：今週は今日（2026-12-02）、来週へ移動したらその週の初日（2026-12-06）を引き継ぐ
+    dom.window.location.hash = "#week";
+    T.view.wk0 = null;
+    T.route();
+    doc.querySelector('header [data-new="event"]').click();
+    const thisWeekDate = doc.querySelector("#f-date")?.value;
+    T.closeMd(true);
+    doc.querySelector("#wnext").click();
+    doc.querySelector('header [data-new="event"]').click();
+    const nextWeekDate = doc.querySelector("#f-date")?.value;
+    T.closeMd(true);
+    doc.querySelector("#thisw").click();
+
+    // カレンダー：翌月へ移動すると翌月1日、今月へ戻ると今日（2026-12-02）へ選択日が追従する
+    dom.window.location.hash = "#calendar";
+    T.route();
+    doc.querySelector("#next").click();
+    const janSel = T.view.sel;
+    doc.querySelector("#prev").click();
+    const decSel = T.view.sel;
+
+    eq("時間割の配色巡回ボタン・週の別週既定日・カレンダー月移動の選択日追従", [
+      hiddenInViewMode && visibleInEditMode,
+      new Set([c0, c1, c2, c3]).size >= 3,
+      fixedKept,
+      undoneToC2,
+      [thisWeekDate, nextWeekDate],
+      [janSel, decSel],
+    ], [true, true, true, true, ["2026-12-02", "2026-12-06"], ["2027-01-01", "2026-12-02"]]);
+
     T.S = T.norm(savedS);
     dom.window.location.hash = "#today";
     T.route();

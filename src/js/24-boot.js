@@ -12,11 +12,15 @@ localLoad();
 }
 dailySnap();
 pruneNotified();
-if (!location.hash && cf("start") !== "today" && allowedViews().includes(cf("start"))) {
-  try {
-    history.replaceState(null, "", "#" + cf("start"));
-  } catch (e) {
-    location.hash = cf("start");
+{
+  const st0 = cf("start"),
+    st = st0 === "timetable" && isSchedMode() ? "schedule" : st0 === "schedule" && !isSchedMode() ? "timetable" : st0;
+  if (!location.hash && st !== "today" && allowedViews().includes(st)) {
+    try {
+      history.replaceState(null, "", "#" + st);
+    } catch (e) {
+      location.hash = st;
+    }
   }
 }
 route();
@@ -87,6 +91,11 @@ if (window.__YT === true)
     isExam,
     DATA_V,
     store,
+    view,
+    dlg,
+    isDarkNow,
+    srch,
+    openSearch,
     isEditingNow,
     gLocalEmpty,
     gAutoPull,
@@ -128,6 +137,7 @@ if (window.__YT === true)
     gget,
     parseGistId,
     autoColor,
+    recolorCycle,
     bestColor,
     colorGraph,
     cDist,

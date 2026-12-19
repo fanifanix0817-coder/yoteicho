@@ -200,19 +200,19 @@ function rNow() {
         b = toM(en),
         p = Math.max(0, Math.min(100, Math.round(((toM(now) - a) / Math.max(1, b - a)) * 100)));
       parts.push(
-        html`<a href="#today" class="nb cur"><i class="pg" style="--p:${p}%"></i><b>進行中</b><span class="nt">${x.title}</span><span class="nm">${x.start}〜${en}・終了まで${dur(b - toM(now))}</span></a>`,
+        html`<a href="#today" data-ag="0" class="nb cur"><i class="pg" style="--p:${p}%"></i><b>進行中</b><span class="nt">${x.title}</span><span class="nm">${x.start}〜${en}・終了まで${dur(b - toM(now))}</span></a>`,
       );
     });
     if (nx)
       parts.push(
-        html`<a href="#today" class="nb"><b>次</b><span class="nt">${nx.title}</span><span class="nm">${nx.start}から・開始まで${dur(minsTo(nx.start))}</span></a>`,
+        html`<a href="#today" data-ag="0" class="nb"><b>次</b><span class="nt">${nx.title}</span><span class="nm">${nx.start}から・開始まで${dur(minsTo(nx.start))}</span></a>`,
       );
     else if (!cur.length && sc && curView() !== "today") {
       const tm = addD(td, 1),
         f = schedItemsOn(tm, sc)[0];
       if (f)
         parts.push(
-          html`<a href="#today" class="nb tmr"><b>明日</b><span class="nt">${f.title}</span><span class="nm">${jd(tm)} ${f.start}から</span></a>`,
+          html`<a href="#today" data-ag="1" class="nb tmr"><b>明日</b><span class="nt">${f.title}</span><span class="nm">${jd(tm)} ${f.start}から・開始まで${dur(minsToNextDay(f.start))}</span></a>`,
         );
     }
     const nextH = String(html`${parts}`);
@@ -224,7 +224,7 @@ function rNow() {
     return;
   }
   const all = itemsOn(td) /* 今日の項目は1回だけ組み立てる */,
-    it = all.filter((x) => x.kind !== "task" && x.s && !x.cancelled);
+    it = all.filter((x) => x.kind !== "task" && x.s && !x.allday && !x.cancelled);
   const cur = it.filter((x) => isNow(td, x.s, x.e)),
     nx = it.filter((x) => x.s > nowHM())[0],
     due = S.tasks.filter((t) => !t.done && t.due === td && (t.time || "23:59") > nowHM()).sort(byDue)[0];
@@ -244,27 +244,27 @@ function rNow() {
       html`<a href="#tasks" class="nb hot"><b>期限切れ</b><span class="nt">${od[0].title}${od.length > 1 ? " ほか" + (od.length - 1) + "件" : ""}</span><span class="nm">${jd(od[0].due)} ${od[0].time || "23:59"}</span></a>`,
     );
   all
-    .filter((x) => x.kind === "event" && !x.s)
+    .filter((x) => x.kind === "event" && (!x.s || x.allday))
     .forEach((x) =>
-      parts.push(html`<a href="#today" class="nb"><b>今日</b><span class="nt">${x.title}</span><span class="nm">終日</span></a>`),
+      parts.push(html`<a href="#today" data-ag="0" class="nb"><b>今日</b><span class="nt">${x.title}</span><span class="nm">${x.rng || "終日"}</span></a>`),
     );
   cur.forEach((x) =>
     parts.push(
-      html`<a href="#today" class="nb cur">${pg(x)}<b>進行中</b><span class="nt">${x.title}</span><span class="nm">${
+      html`<a href="#today" data-ag="0" class="nb cur">${pg(x)}<b>進行中</b><span class="nt">${x.title}</span><span class="nm">${
         x.rng ? x.rng : x.s + "〜" + endLabel(x) + "・終了まで" + dur(leftEndM(x))
       }</span></a>`,
     ),
   );
   if (nx)
     parts.push(
-      html`<a href="#today" class="nb"><b>次</b><span class="nt">${nx.title}</span><span class="nm">${nx.s}から・開始まで${dur(minsTo(nx.s))}</span></a>`,
+      html`<a href="#today" data-ag="0" class="nb"><b>次</b><span class="nt">${nx.title}</span><span class="nm">${nx.s}から・開始まで${dur(minsTo(nx.s))}</span></a>`,
     );
   else if (!cur.length && curView() !== "today") {
     const tm = addD(td, 1),
       f = firstOf(tm);
     if (f)
       parts.push(
-        html`<a href="#today" class="nb tmr"><b>明日</b><span class="nt">${f.title}</span><span class="nm">${jd(tm)} ${f.s}から・開始まで${dur(minsToNextDay(f.s))}</span></a>`,
+        html`<a href="#today" data-ag="1" class="nb tmr"><b>明日</b><span class="nt">${f.title}</span><span class="nm">${jd(tm)} ${f.s}から・開始まで${dur(minsToNextDay(f.s))}</span></a>`,
       );
   }
   if (due && minsTo(due.time || "23:59") <= 360)

@@ -3175,21 +3175,23 @@ body.cmp .vt {
     word-break: normal;
     overflow-wrap: anywhere;
   }
-  .cell .r {
+  .tt .cell .r {
+    position: absolute;
+    margin-top: 0;
     left: 6px;
     right: 4px;
-    bottom: 4px;
+    bottom: 3px;
     font-size: 0.63rem;
   }
-  .cell.has-tk .r {
-    right: 4px;
+  .tt .cell.has-tk .r {
+    right: 20px;
   }
   .cell .bd {
     font-size: 0.58rem;
     padding: 1px 3px;
   }
-  .cell .tk {
-    bottom: 18px;
+  .tt .cell .tk {
+    bottom: 3px;
     right: 2px;
     font-size: 0.58rem;
     padding: 0 3px;

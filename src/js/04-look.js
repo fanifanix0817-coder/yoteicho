@@ -114,11 +114,12 @@ try {
 } catch (e) {}
 /* いま黒地か：この端末の設定があればそれ、なければ実際に塗られている背景色の明るさで判断する */
 function isDarkNow() {
-  const th = loc("theme");
-  if (th) return th === "dark";
+  const th = loc("theme") || document.documentElement.dataset.theme || "";
+  if (th === "dark" || th === "light") return th === "dark";
   try {
     const m = getComputedStyle(document.body).backgroundColor.match(/[\d.]+/g);
-    if (m && m.length >= 3) return 0.2126 * +m[0] + 0.7152 * +m[1] + 0.0722 * +m[2] < 128;
+    if (m && m.length >= 3 && !(m.length >= 4 && +m[3] === 0))
+      return 0.2126 * +m[0] + 0.7152 * +m[1] + 0.0722 * +m[2] < 128;
   } catch (e) {}
   return !!(window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches);
 }

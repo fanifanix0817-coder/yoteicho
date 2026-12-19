@@ -1,12 +1,14 @@
 /* 画面：時間割とクオーター編集 */
 function syncTTEditBtn() {
   const b = $("#tt-edit"),
+    rc = $("#tt-recolor"),
     p = $("#tt-edit-panel");
   if (b) {
     b.textContent = view.ttEdit ? "編集を終了" : "編集モード";
     b.setAttribute("aria-pressed", String(view.ttEdit));
     b.classList.toggle("pri", view.ttEdit);
   }
+  if (rc) rc.hidden = !view.ttEdit || !allNames().length;
   if (p) p.hidden = !view.ttEdit;
 }
 function rTT() {
@@ -79,7 +81,10 @@ function rTT() {
       nx2 = term.classes[d + "-" + (i + 2)],
       jt = !!(f && i > 0 && pv && pv.name === c.name),
       jb = !!(f && i + 1 < showN && nx2 && nx2.name === c.name),
-      jn = (jt ? " jt" : "") + (jb ? " jb" : "");
+      jn = (jt ? " jt" : "") + (jb ? " jb" : ""),
+      ovRm = isT && f ? (S.ovr[ovk(td, k)] || {}).room : "",
+      pvRm = isT && jt ? (S.ovr[ovk(td, d + "-" + i)] || {}).room || pv.room : pv && pv.room,
+      rm = ovRm || (c && c.room);
     if (!view.ttEdit && !f)
       return html`<td class="${d === tk ? "tcol" : ""}"><div class="cell emp" aria-hidden="true"></div></td>`;
     const hasTk = !!(f && !jt && oc[c.name]);
@@ -97,7 +102,7 @@ function rTT() {
       f
         ? html`${!jt ? html`<span class="n">${c.name}</span>` : view.ttEdit ? html`<span class="n cont" aria-hidden="true">↓ 続き</span>` : ""}${
             /* 上のコマと同じ教室なら上にだけ出す（違う教室なら両方に出す） */
-            c.room && cf("room") && !(jt && pv.room === c.room) ? html`<span class="r">${sr(c.room)}</span>` : ""
+            rm && cf("room") && !(jt && pvRm === rm) ? html`<span class="r">${ovRm || sr(rm)}</span>` : ""
           }`
         : ""
     }</button></td>`;
