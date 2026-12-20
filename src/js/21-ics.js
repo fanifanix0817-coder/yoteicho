@@ -58,6 +58,7 @@ function icsText(opt) {
       "END:VEVENT",
     );
   };
+  /* 予定（単発・複数日・くり返し） */
   if (opt.ev)
     S.events.forEach((e) => {
       const ln = [];
@@ -89,6 +90,7 @@ function icsText(opt) {
       ve("e-" + e.id, e.title, ln);
       cnt.ev++;
     });
+  /* 課題の締切（未完了のみ・アラーム付き） */
   if (opt.tk)
     S.tasks
       .filter((t) => !t.done)
@@ -112,6 +114,7 @@ function icsText(opt) {
         ve("t-" + t.id, "締切：" + t.title, ln);
         cnt.tk++;
       });
+  /* 授業（今日から最終クオーター終了まで） */
   if (opt.cl) {
     const td = today(),
       last = S.terms.reduce((m, t) => (t.end > m ? t.end : m), td),
@@ -134,6 +137,7 @@ function icsText(opt) {
       });
     }
   }
+  /* タイムスケジュール（イベント日程） */
   if (opt.sc)
     (S.schedules || []).forEach((sc) =>
       sc.items.forEach((it) => {

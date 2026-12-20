@@ -1,4 +1,4 @@
-/* 保存・読み込み・データの整形（norm）・元に戻す・サーバーとの同期 */
+/* 保存・読み込み・データの整形（norm）・元に戻す・他タブとの同期 */
 function applyImports() {
   let ch = false;
   IMPORTS.forEach((im) => {
@@ -220,13 +220,154 @@ const nonNegInt = (v) => {
 const safeCol = (c) => (/^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(String(c || "")) ? String(c) : COLS[0]);
 const reSlot = /^(?:mon|tue|wed|thu|fri|sat|sun)-[1-9]\d*$/;
 const reOvr = /^\d{4}-\d{2}-\d{2}\|(?:mon|tue|wed|thu|fri|sat|sun)-[1-9]\d*$/;
+/* 正規化用の小道具 */
+const uniqId = (rawId, seen, prefix = "", noPipe = false) => {
+  const s = safeStr(rawId).trim();
+  let id = !s || (noPipe && s.includes("|")) || seen.has(s) ? prefix + uid() : s;
+  while (seen.has(id)) id = prefix + uid();
+  seen.add(id);
+  return id;
+};
+const normStr = (s, fb) => {
+  const v = safeStr(s);
+  return v ? v : fb;
+};
+const toBool = (v) => v === true || v === "true" || v === 1;
+const reOptCol = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
+
+function normOvr(raw) {
+  const out = {};
+  if (!isObj(raw)) return out;
+  for (const k of Object.keys(raw)) {
+    if (BADK.has(k) || !reOvr.test(k) || !isObj(raw[k])) continue;
+    const ov = {};
+    if (toBool(raw[k].cancel)) ov.cancel = true;
+    const rm = safeStr(raw[k].room).trim();
+    if (rm) ov.room = rm;
+    if (Object.keys(ov).length) out[k] = ov;
+  }
+  return out;
+}
+
+function normAtt(raw) {
+  const out = {};
+  if (!isObj(raw)) return out;
+  for (const k of Object.keys(raw)) {
+    if (BADK.has(k) || !isObj(raw[k])) continue;
+    const r = { a: nonNegInt(raw[k].a), l: nonNegInt(raw[k].l) };
+    const mx = nonNegInt(raw[k].max);
+    if (mx > 0) r.max = mx;
+    out[k] = r;
+  }
+  return out;
+}
+
+function normTasks(list) {
+  const seen = new Set();
+  return list
+    .filter((t) => isObj(t) && isYmd(t.due || ""))
+    .map((src) => {
+      const t = cleanVal(src);
+      t.id = uniqId(t.id, seen);
+      t.title = normStr(t.title, "（無題）");
+      t.course = safeStr(t.course);
+      t.note = safeStr(t.note);
+      t.status = t.status === "doing" ? "doing" : "";
+      t.done = toBool(t.done);
+      if (!reT.test(t.time || "")) t.time = "23:59";
+      t.plan = t.plan && !isYmd(t.plan) ? "" : safeStr(t.plan);
+      return t;
+    });
+}
+
+function normEvents(list) {
+  const seen = new Set();
+  return list
+    .filter((e) => isObj(e) && isYmd(e.date || ""))
+    .map((src) => {
+      const e = cleanVal(src);
+      e.id = uniqId(e.id, seen);
+      e.title = normStr(e.title, "（無題）");
+      e.note = safeStr(e.note);
+      e.imp = toBool(e.imp);
+      if (e.exam !== undefined && e.exam !== null) e.exam = toBool(e.exam);
+      return fixEv(e);
+    });
+}
+
+function normTerms(list) {
+  const seen = new Set();
+  return list
+    .filter((t) => isObj(t) && isYmd(t.start || "") && isYmd(t.end || ""))
+    .map((src) => {
+      const t = cleanVal(src);
+      if (t.start > t.end) [t.start, t.end] = [t.end, t.start];
+      t.id = uniqId(t.id, seen, "t", true);
+      t.name = normStr(t.name, "Q");
+      t.classes = safeRec(t.classes, (k, v) => reSlot.test(k) && isObj(v) && !!safeStr(v.name).trim(), true);
+      Object.values(t.classes).forEach((c) => {
+        c.name = safeStr(c.name).trim();
+        if (c.room !== undefined) c.room = safeStr(c.room);
+        if (c.teacher !== undefined) c.teacher = safeStr(c.teacher);
+        if (c.memo !== undefined) c.memo = safeStr(c.memo);
+        if (c.pick !== undefined) {
+          if (toBool(c.pick)) c.pick = true;
+          else delete c.pick;
+        }
+        c.color = safeCol(c.color);
+      });
+      return t;
+    });
+}
+
+function normSchedules(list) {
+  const seenSc = new Set();
+  return (Array.isArray(list) ? list : [])
+    .filter((sc) => isObj(sc) && isYmd(sc.start || "") && isYmd(sc.end || ""))
+    .map((src) => {
+      const sc = {
+        id: uniqId(src.id, seenSc, "sc", true),
+        name: normStr(src.name, "イベント"),
+        start: src.start,
+        end: src.end,
+        items: [],
+      };
+      if (sc.start > sc.end) [sc.start, sc.end] = [sc.end, sc.start];
+      const seenIt = new Set();
+      sc.items = (Array.isArray(src.items) ? src.items : [])
+        .filter((it) => isObj(it) && isYmd(it.date || "") && reT.test(it.start || ""))
+        .map((itSrc) => {
+          const endRaw = safeStr(itSrc.end);
+          const end = endRaw === "24:00" || (reT.test(endRaw) && endRaw > itSrc.start) ? endRaw : "";
+          const col = reOptCol.test(safeStr(itSrc.color)) ? safeStr(itSrc.color) : "";
+          const ns = itSrc.date < sc.start ? itSrc.date : sc.start;
+          const ne = itSrc.date > sc.end ? itSrc.date : sc.end;
+          if ((ns !== sc.start || ne !== sc.end) && daysDiff(ns, ne) + 1 <= 31) {
+            sc.start = ns;
+            sc.end = ne;
+          }
+          return {
+            id: uniqId(itSrc.id, seenIt, "si", true),
+            date: itSrc.date,
+            start: itSrc.start,
+            end,
+            title: normStr(itSrc.title, "（無題）"),
+            place: safeStr(itSrc.place),
+            note: safeStr(itSrc.note),
+            color: col,
+          };
+        });
+      return sc;
+    });
+}
+
 function norm(j) {
   j = isObj(j) ? j : {};
   migNote = null;
   /* 版のないデータ：時間割を持っていれば v2 時代のもの、何もなければ（初めて開いたとき）今の版 */
-  const rawV = +j.v || 0,
-    isFuture = rawV > DATA_V,
-    from = rawV || (Array.isArray(j.terms) || isObj(j.classes) ? 2 : DATA_V);
+  const rawV = +j.v || 0;
+  const isFuture = rawV > DATA_V;
+  const from = rawV || (Array.isArray(j.terms) || isObj(j.classes) ? 2 : DATA_V);
   const o = {
     v: isFuture ? rawV : DATA_V,
     updatedAt: Number.isFinite(+j.updatedAt) && +j.updatedAt > 0 ? +j.updatedAt : 0,
@@ -246,10 +387,10 @@ function norm(j) {
     if (isObj(j.off)) o.off = Object.assign({}, o.off, j.off);
     if (Array.isArray(j.exam)) o.exam = o.exam.concat(j.exam);
     if (isObj(j.swap)) o.swap = Object.assign({}, o.swap, j.swap);
-    const old = safeRec(j.classes, (k, v) => reSlot.test(k) && isObj(v), true),
-      t = o.terms.find((x) => x.start <= today() && today() <= x.end) || o.terms[0];
+    const old = safeRec(j.classes, (k, v) => reSlot.test(k) && isObj(v), true);
+    const t = o.terms.find((x) => x.start <= today() && today() <= x.end) || o.terms[0];
     if (t) for (const k in old) if (!t.classes[k] && old[k] && old[k].name) t.classes[k] = old[k];
-    if (
+    const hasLegacy =
       +j.v > 0 ||
       isObj(j.classes) ||
       Array.isArray(j.tasks) ||
@@ -258,146 +399,29 @@ function norm(j) {
       isObj(j.cfg) ||
       isObj(j.off) ||
       Array.isArray(j.exam) ||
-      isObj(j.swap)
-    )
-      o.migrated = true;
+      isObj(j.swap);
+    if (hasLegacy) o.migrated = true;
   }
-  /* この日だけの授業の変更（休講・教室）と、科目ごとの出欠 */
+  /* 共有設定、この日だけの授業の変更（休講・教室）、科目ごとの出欠 */
   o.cfg = safeRec(
     j.cfg,
     (k, v) =>
       typeof v === "string" || typeof v === "boolean" || (typeof v === "number" && Number.isFinite(v)),
   );
-  o.ovr = {};
-  if (isObj(j.ovr)) {
-    for (const k of Object.keys(j.ovr)) {
-      if (BADK.has(k) || !reOvr.test(k) || !isObj(j.ovr[k])) continue;
-      const ov = {};
-      if (j.ovr[k].cancel === true || j.ovr[k].cancel === "true" || j.ovr[k].cancel === 1) ov.cancel = true;
-      const rm = safeStr(j.ovr[k].room).trim();
-      if (rm) ov.room = rm;
-      if (Object.keys(ov).length) o.ovr[k] = ov;
-    }
-  }
-  o.att = {};
-  if (isObj(j.att)) {
-    for (const k of Object.keys(j.att)) {
-      if (BADK.has(k) || !isObj(j.att[k])) continue;
-      const r = { a: nonNegInt(j.att[k].a), l: nonNegInt(j.att[k].l) },
-        mx = nonNegInt(j.att[k].max);
-      if (mx > 0) r.max = mx;
-      o.att[k] = r;
-    }
-  }
+  o.ovr = normOvr(j.ovr);
+  o.att = normAtt(j.att);
   /* 壊れた項目で描画全体が止まらないよう、日付のない項目は落とし、ID の重複・時刻の書式をそろえる（元の引数は書き換えない） */
-  const uniqId = (rawId, seen, prefix = "", noPipe = false) => {
-    const s = safeStr(rawId).trim();
-    let id = !s || (noPipe && s.includes("|")) || seen.has(s) ? prefix + uid() : s;
-    while (seen.has(id)) id = prefix + uid();
-    seen.add(id);
-    return id;
-  };
-  const normStr = (s, fb) => {
-    const v = safeStr(s);
-    return v ? v : fb;
-  };
-  const toBool = (v) => v === true || v === "true" || v === 1;
-  const seenTk = new Set();
-  o.tasks = o.tasks
-    .filter((t) => isObj(t) && isYmd(t.due || ""))
-    .map((src) => {
-      const t = cleanVal(src);
-      t.id = uniqId(t.id, seenTk);
-      t.title = normStr(t.title, "（無題）");
-      t.course = safeStr(t.course);
-      t.note = safeStr(t.note);
-      t.status = t.status === "doing" ? "doing" : "";
-      t.done = toBool(t.done);
-      if (!reT.test(t.time || "")) t.time = "23:59";
-      if (t.plan && !isYmd(t.plan)) t.plan = "";
-      else t.plan = safeStr(t.plan);
-      return t;
-    });
-  const seenEv = new Set();
-  o.events = o.events
-    .filter((e) => isObj(e) && isYmd(e.date || ""))
-    .map((src) => {
-      const e = cleanVal(src);
-      e.id = uniqId(e.id, seenEv);
-      e.title = normStr(e.title, "（無題）");
-      e.note = safeStr(e.note);
-      e.imp = toBool(e.imp);
-      if (e.exam !== undefined && e.exam !== null) e.exam = toBool(e.exam);
-      return fixEv(e);
-    });
+  o.tasks = normTasks(o.tasks);
+  o.events = normEvents(o.events);
   o.periods = o.periods
     .filter((p) => isObj(p) && reT.test(p.s || "") && reT.test(p.e || "") && p.s < p.e)
     .map((p) => ({ s: p.s, e: p.e }));
   if (!o.periods.length) o.periods = P0.map(([s, e]) => ({ s, e }));
-  const seenTm = new Set();
-  o.terms = o.terms
-    .filter((t) => isObj(t) && isYmd(t.start || "") && isYmd(t.end || ""))
-    .map((src) => {
-      const t = cleanVal(src);
-      if (t.start > t.end) [t.start, t.end] = [t.end, t.start];
-      t.id = uniqId(t.id, seenTm, "t", true);
-      t.name = normStr(t.name, "Q");
-      t.classes = safeRec(t.classes, (k, v) => reSlot.test(k) && isObj(v) && !!safeStr(v.name).trim(), true);
-      Object.values(t.classes).forEach((c) => {
-        c.name = safeStr(c.name).trim();
-        if (c.room !== undefined) c.room = safeStr(c.room);
-        if (c.teacher !== undefined) c.teacher = safeStr(c.teacher);
-        if (c.memo !== undefined) c.memo = safeStr(c.memo);
-        if (c.pick !== undefined) {
-          if (toBool(c.pick)) c.pick = true;
-          else delete c.pick;
-        }
-        c.color = safeCol(c.color);
-      });
-      return t;
-    });
+  o.terms = normTerms(o.terms);
   o.off = safeRec(o.off, (k, v) => isYmd(k) && typeof v === "string" && !!v);
   o.exam = [...new Set((Array.isArray(o.exam) ? o.exam : []).filter((d) => isYmd(d)))];
   o.swap = safeRec(o.swap, (k, v) => isYmd(k) && DAYS.includes(v));
-  const reOptCol = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
-  const seenSc = new Set();
-  o.schedules = (Array.isArray(j.schedules) ? j.schedules : [])
-    .filter((sc) => isObj(sc) && isYmd(sc.start || "") && isYmd(sc.end || ""))
-    .map((src) => {
-      const sc = {
-        id: uniqId(src.id, seenSc, "sc", true),
-        name: normStr(src.name, "イベント"),
-        start: src.start,
-        end: src.end,
-        items: [],
-      };
-      if (sc.start > sc.end) [sc.start, sc.end] = [sc.end, sc.start];
-      const seenIt = new Set();
-      sc.items = (Array.isArray(src.items) ? src.items : [])
-        .filter((it) => isObj(it) && isYmd(it.date || "") && reT.test(it.start || ""))
-        .map((itSrc) => {
-          const endRaw = safeStr(itSrc.end);
-          const end = endRaw === "24:00" || (reT.test(endRaw) && endRaw > itSrc.start) ? endRaw : "";
-          const col = reOptCol.test(safeStr(itSrc.color)) ? safeStr(itSrc.color) : "";
-          const ns = itSrc.date < sc.start ? itSrc.date : sc.start,
-            ne = itSrc.date > sc.end ? itSrc.date : sc.end;
-          if ((ns !== sc.start || ne !== sc.end) && Math.round((pd(ne).getTime() - pd(ns).getTime()) / 864e5) + 1 <= 31) {
-            sc.start = ns;
-            sc.end = ne;
-          }
-          return {
-            id: uniqId(itSrc.id, seenIt, "si", true),
-            date: itSrc.date,
-            start: itSrc.start,
-            end,
-            title: normStr(itSrc.title, "（無題）"),
-            place: safeStr(itSrc.place),
-            note: safeStr(itSrc.note),
-            color: col,
-          };
-        });
-      return sc;
-    });
+  o.schedules = normSchedules(j.schedules);
   MIGRATIONS.forEach(([v, , f]) => {
     if (from < v) f(o);
   });

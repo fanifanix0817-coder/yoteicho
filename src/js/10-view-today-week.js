@@ -48,7 +48,7 @@ function rToday() {
   $("#tm-n").innerHTML = nt ? html`<p class="dnote">${nt}</p>` : "";
   $("#tm").innerHTML = miniHTML(tm, ix);
 }
-/* 週の始まり（設定。0=日曜、1=月曜）。週画面・カレンダー・「今週／来週」の解釈で共通 */
+/* 週の始まり（設定。0=日曜、1=月曜）。週画面・カレンダーで共通 */
 const wsDay = () => +cf("wstart") || 0;
 const wkOf = (d) => {
   const x = new Date(d);

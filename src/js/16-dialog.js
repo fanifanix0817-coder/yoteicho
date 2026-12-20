@@ -1,5 +1,4 @@
-/* 編集ダイアログ（予定・課題・授業）の組み立て、確認ダイアログ、閉じる */
-/* ---------- 編集ダイアログ ---------- */
+/* 閲覧・編集ダイアログ（予定・課題・授業・タイムスケジュール）の組み立て、確認ダイアログ、閉じる */
 /* ダイアログを見せる（後ろの画面は操作できなくする） */
 const showOv = () => {
   $("#ov").classList.add("on");
@@ -147,6 +146,84 @@ function defaultAddDate() {
   }
   return "";
 }
+/* 既存の予定・課題・授業・タイムスケジュール項目を閲覧モーダルで開く。開けたら true */
+function openViewMd(kind, id, ctx) {
+  const md = $("#md");
+  if (kind === "sched-item" && id) {
+    const [scId, itId] = id.split("|");
+    const sc0 = (S.schedules || []).find((x) => x.id === scId);
+    const ex = sc0 && sc0.items.find((x) => x.id === itId);
+    if (!ex) return false;
+    const end = schedEnd(ex);
+    const dn = schedDayNum(sc0, ex.date);
+    const durM = Math.max(0, toM(end) - toM(ex.start));
+    dlg.cur = { kind, id, scId, ds: ctx.ds || ex.date, view: true };
+    md.innerHTML = html`<h3 id="md-h" class="dvh">${
+      ex.color ? html`<i class="dot" style="--c:${ex.color}"></i>` : html`<span class="tag">予定</span>`
+    }<span>${ex.title}</span></h3><dl class="dv"><div><dt>日時</dt><dd class="dvt">${jd(ex.date)}　${ex.start}〜${end}${
+      durM ? "（" + dur(durM) + "）" : ""
+    }</dd></div><div><dt>イベント</dt><dd>${sc0.name}${dn ? "・" + dn + "日目" : ""}</dd></div>${
+      ex.place ? html`<div><dt>場所</dt><dd>${ex.place}</dd></div>` : ""
+    }${ex.note ? html`<div><dt>メモ</dt><dd class="dvn">${lk(ex.note)}</dd></div>` : ""}</dl><div class="acts"><span class="sp"></span><button type="button" class="ghost" id="f-x">閉じる</button><button type="button" class="pri" id="f-edit">編集</button></div>`;
+    return true;
+  }
+  if (kind === "task" && id) {
+    const ex = S.tasks.find((t) => t.id === id);
+    if (!ex) return false;
+    dlg.cur = { kind, id, ds: ctx.ds || "", view: true };
+    const stLabel = ex.done ? "完了" : ex.status === "doing" ? "作業中" : "未着手";
+    md.innerHTML = html`<h3 id="md-h" class="dvh"><span class="tag ${ex.done ? "" : "due"}">課題</span><span>${ex.title}</span></h3><dl class="dv"><div><dt>締切</dt><dd class="dvt">${jd(ex.due)} ${ex.time || "23:59"} ${leftChip(ex)}</dd></div>${
+      ex.course ? html`<div><dt>科目</dt><dd>${ex.course}</dd></div>` : ""
+    }${ex.plan ? html`<div><dt>作業予定日</dt><dd>${jd(ex.plan)}</dd></div>` : ""}<div><dt>状態</dt><dd>${stLabel}</dd></div>${
+      ex.note ? html`<div><dt>メモ</dt><dd class="dvn">${lk(ex.note)}</dd></div>` : ""
+    }</dl><div class="acts"><button type="button" id="f-done">${ex.done ? "未完了に戻す" : "完了にする"}</button><span class="sp"></span><button type="button" class="ghost" id="f-x">閉じる</button><button type="button" class="pri" id="f-edit">編集</button></div>`;
+    return true;
+  }
+  if (kind === "event" && id) {
+    const ex = S.events.find((e) => e.id === id);
+    if (!ex) return false;
+    dlg.cur = { kind, id, ds: ctx.ds || "", view: true };
+    const dateStr = jd(ex.date) + (!ex.repeat && ex.endDate && ex.endDate !== ex.date ? " 〜 " + jd(ex.endDate) : "");
+    const timeStr = ex.start ? ex.start + (ex.end ? "〜" + (overnight(ex) ? "翌" : "") + ex.end : "") : "終日";
+    const flags = [isExam(ex) ? "試験" : "", ex.imp ? "大事な予定" : ""].filter(Boolean).join("・");
+    md.innerHTML = html`<h3 id="md-h" class="dvh"><span class="tag">予定</span><span>${ex.title}</span></h3><dl class="dv"><div><dt>日時</dt><dd class="dvt">${dateStr}　${timeStr}</dd></div>${
+      ex.repeat
+        ? html`<div><dt>くり返し</dt><dd>${REP[ex.repeat]}${ex.until ? "（" + jd(ex.until) + "まで）" : ""}</dd></div>`
+        : ""
+    }${flags ? html`<div><dt>区分</dt><dd>${flags}</dd></div>` : ""}${
+      ex.note ? html`<div><dt>場所・メモ</dt><dd class="dvn">${lk(ex.note)}</dd></div>` : ""
+    }</dl><div class="acts"><span class="sp"></span><button type="button" class="ghost" id="f-x">閉じる</button><button type="button" class="pri" id="f-edit">編集</button></div>`;
+    return true;
+  }
+  if (kind === "class" && id) {
+    const [tid, ck0] = id.split("|");
+    const tm0 = S.terms.find((t) => t.id === tid);
+    const ex = tm0 && tm0.classes[ck0];
+    if (!ex) return false;
+    const [d, p] = ck0.split("-");
+    const per = S.periods[+p - 1];
+    const cd = ctx.ds ? classDay(ctx.ds) : null;
+    const okd = !!(cd && cd.term === tm0 && cd.k === d);
+    const ov = okd ? S.ovr[ovk(ctx.ds, ck0)] || {} : {};
+    const ovText = [ov.cancel ? "休講" : "", ov.room ? "教室 " + ov.room : ""].filter(Boolean).join("・");
+    const ts = ex.name ? S.tasks.filter((t) => !t.done && t.course === ex.name).sort(byDue) : [];
+    const at = ex.name && hasOwn(S.att, ex.name) ? S.att[ex.name] : {};
+    dlg.cur = { kind, id, ds: ctx.ds || "", view: true, cls: ex.name || "" };
+    md.innerHTML = html`<h3 id="md-h" class="dvh"><i class="dot" style="--c:${ex.color || "#888"}"></i><span>${ex.name}</span></h3><dl class="dv"><div><dt>時限</dt><dd class="dvt">${tm0.name}・${DJ[DAYS.indexOf(d)]}曜 ${p}限${per ? "（" + per.s + "〜" + per.e + "）" : ""}</dd></div>${
+      ovText ? html`<div><dt>${jd(ctx.ds)}</dt><dd>${ovText}</dd></div>` : ""
+    }${ex.room ? html`<div><dt>教室</dt><dd>${ex.room}</dd></div>` : ""}${
+      ex.teacher ? html`<div><dt>担当</dt><dd>${ex.teacher}</dd></div>` : ""
+    }${ex.memo ? html`<div><dt>メモ</dt><dd class="dvn">${lk(ex.memo)}</dd></div>` : ""}</dl>${
+      ex.name
+        ? html`<div class="ext"><h4>この科目の課題</h4>${
+            ts.length ? html`<ul class="dl">${ts.map(taskRow)}</ul>` : html`<p class="meta">未完了の課題はありません。</p>`
+          }</div><div class="ext"><h4>出欠の記録</h4><p class="dvt">欠席 ${at.a || 0}回・遅刻 ${at.l || 0}回${at.max ? "（上限 " + at.max + "回）" : ""}</p></div>`
+        : ""
+    }<div class="acts"><span class="sp"></span><button type="button" class="ghost" id="f-x">閉じる</button><button type="button" class="pri" id="f-edit">編集</button></div>`;
+    return true;
+  }
+  return false;
+}
 function openMd(kind, id, preset, ctx) {
   ctx = ctx || {};
   if (kind === "sched-item" && !id) {
@@ -165,94 +242,11 @@ function openMd(kind, id, preset, ctx) {
   if (!dlg.cur) dlg.lastF = document.activeElement;
   document.body.classList.add("mdopen");
   const md = $("#md");
-  /* 既存の予定・課題・授業はまず閲覧モーダルで開き、「編集」ボタンから編集画面へ入る */
-  if (!ctx.edit) {
-    if (kind === "sched-item" && id) {
-      const [scId, itId] = id.split("|"),
-        sc0 = (S.schedules || []).find((x) => x.id === scId),
-        ex = sc0 && sc0.items.find((x) => x.id === itId);
-      if (ex) {
-        const end = schedEnd(ex),
-          dn = schedDayNum(sc0, ex.date),
-          durM = Math.max(0, toM(end) - toM(ex.start));
-        dlg.cur = { kind, id, scId, ds: ctx.ds || ex.date, view: true };
-        md.innerHTML = html`<h3 id="md-h" class="dvh">${
-          ex.color ? html`<i class="dot" style="--c:${ex.color}"></i>` : html`<span class="tag">予定</span>`
-        }<span>${ex.title}</span></h3><dl class="dv"><div><dt>日時</dt><dd class="dvt">${jd(ex.date)}　${ex.start}〜${end}${
-          durM ? "（" + dur(durM) + "）" : ""
-        }</dd></div><div><dt>イベント</dt><dd>${sc0.name}${dn ? "・" + dn + "日目" : ""}</dd></div>${
-          ex.place ? html`<div><dt>場所</dt><dd>${ex.place}</dd></div>` : ""
-        }${ex.note ? html`<div><dt>メモ</dt><dd class="dvn">${lk(ex.note)}</dd></div>` : ""}</dl><div class="acts"><span class="sp"></span><button type="button" class="ghost" id="f-x">閉じる</button><button type="button" class="pri" id="f-edit">編集</button></div>`;
-        showOv();
-        setTimeout(() => $("#f-edit")?.focus(), 30);
-        return;
-      }
-    }
-    if (kind === "task" && id) {
-      const ex = S.tasks.find((t) => t.id === id);
-      if (ex) {
-        dlg.cur = { kind, id, ds: ctx.ds || "", view: true };
-        const stLabel = ex.done ? "完了" : ex.status === "doing" ? "作業中" : "未着手";
-        md.innerHTML = html`<h3 id="md-h" class="dvh"><span class="tag ${ex.done ? "" : "due"}">課題</span><span>${ex.title}</span></h3><dl class="dv"><div><dt>締切</dt><dd class="dvt">${jd(ex.due)} ${ex.time || "23:59"} ${leftChip(ex)}</dd></div>${
-          ex.course ? html`<div><dt>科目</dt><dd>${ex.course}</dd></div>` : ""
-        }${ex.plan ? html`<div><dt>作業予定日</dt><dd>${jd(ex.plan)}</dd></div>` : ""}<div><dt>状態</dt><dd>${stLabel}</dd></div>${
-          ex.note ? html`<div><dt>メモ</dt><dd class="dvn">${lk(ex.note)}</dd></div>` : ""
-        }</dl><div class="acts"><button type="button" id="f-done">${ex.done ? "未完了に戻す" : "完了にする"}</button><span class="sp"></span><button type="button" class="ghost" id="f-x">閉じる</button><button type="button" class="pri" id="f-edit">編集</button></div>`;
-        showOv();
-        setTimeout(() => $("#f-edit")?.focus(), 30);
-        return;
-      }
-    }
-    if (kind === "event" && id) {
-      const ex = S.events.find((e) => e.id === id);
-      if (ex) {
-        dlg.cur = { kind, id, ds: ctx.ds || "", view: true };
-        const dateStr =
-          jd(ex.date) + (!ex.repeat && ex.endDate && ex.endDate !== ex.date ? " 〜 " + jd(ex.endDate) : "");
-        const timeStr = ex.start ? ex.start + (ex.end ? "〜" + (overnight(ex) ? "翌" : "") + ex.end : "") : "終日";
-        const flags = [isExam(ex) ? "試験" : "", ex.imp ? "大事な予定" : ""].filter(Boolean).join("・");
-        md.innerHTML = html`<h3 id="md-h" class="dvh"><span class="tag">予定</span><span>${ex.title}</span></h3><dl class="dv"><div><dt>日時</dt><dd class="dvt">${dateStr}　${timeStr}</dd></div>${
-          ex.repeat
-            ? html`<div><dt>くり返し</dt><dd>${REP[ex.repeat]}${ex.until ? "（" + jd(ex.until) + "まで）" : ""}</dd></div>`
-            : ""
-        }${flags ? html`<div><dt>区分</dt><dd>${flags}</dd></div>` : ""}${
-          ex.note ? html`<div><dt>場所・メモ</dt><dd class="dvn">${lk(ex.note)}</dd></div>` : ""
-        }</dl><div class="acts"><span class="sp"></span><button type="button" class="ghost" id="f-x">閉じる</button><button type="button" class="pri" id="f-edit">編集</button></div>`;
-        showOv();
-        setTimeout(() => $("#f-edit")?.focus(), 30);
-        return;
-      }
-    }
-    if (kind === "class" && id) {
-      const [tid, ck0] = id.split("|"),
-        tm0 = S.terms.find((t) => t.id === tid),
-        ex = tm0 && tm0.classes[ck0];
-      if (ex) {
-        const [d, p] = ck0.split("-"),
-          per = S.periods[+p - 1],
-          cd = ctx.ds ? classDay(ctx.ds) : null,
-          okd = !!(cd && cd.term === tm0 && cd.k === d),
-          ov = okd ? S.ovr[ovk(ctx.ds, ck0)] || {} : {},
-          ovText = [ov.cancel ? "休講" : "", ov.room ? "教室 " + ov.room : ""].filter(Boolean).join("・"),
-          ts = ex.name ? S.tasks.filter((t) => !t.done && t.course === ex.name).sort(byDue) : [],
-          at = ex.name && hasOwn(S.att, ex.name) ? S.att[ex.name] : {};
-        dlg.cur = { kind, id, ds: ctx.ds || "", view: true, cls: ex.name || "" };
-        md.innerHTML = html`<h3 id="md-h" class="dvh"><i class="dot" style="--c:${ex.color || "#888"}"></i><span>${ex.name}</span></h3><dl class="dv"><div><dt>時限</dt><dd class="dvt">${tm0.name}・${DJ[DAYS.indexOf(d)]}曜 ${p}限${per ? "（" + per.s + "〜" + per.e + "）" : ""}</dd></div>${
-          ovText ? html`<div><dt>${jd(ctx.ds)}</dt><dd>${ovText}</dd></div>` : ""
-        }${ex.room ? html`<div><dt>教室</dt><dd>${ex.room}</dd></div>` : ""}${
-          ex.teacher ? html`<div><dt>担当</dt><dd>${ex.teacher}</dd></div>` : ""
-        }${ex.memo ? html`<div><dt>メモ</dt><dd class="dvn">${lk(ex.memo)}</dd></div>` : ""}</dl>${
-          ex.name
-            ? html`<div class="ext"><h4>この科目の課題</h4>${
-                ts.length ? html`<ul class="dl">${ts.map(taskRow)}</ul>` : html`<p class="meta">未完了の課題はありません。</p>`
-              }</div><div class="ext"><h4>出欠の記録</h4><p class="dvt">欠席 ${at.a || 0}回・遅刻 ${at.l || 0}回${at.max ? "（上限 " + at.max + "回）" : ""}</p></div>`
-            : ""
-        }<div class="acts"><span class="sp"></span><button type="button" class="ghost" id="f-x">閉じる</button><button type="button" class="pri" id="f-edit">編集</button></div>`;
-        showOv();
-        setTimeout(() => $("#f-edit")?.focus(), 30);
-        return;
-      }
-    }
+  /* 既存の項目はまず閲覧モーダルで開き、「編集」ボタンから編集画面へ入る */
+  if (!ctx.edit && openViewMd(kind, id, ctx)) {
+    showOv();
+    setTimeout(() => $("#f-edit")?.focus(), 30);
+    return;
   }
   dlg.cur = { kind, id, ds: ctx.ds || "" };
   let o = {},

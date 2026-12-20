@@ -2,7 +2,7 @@
    IDEA: 大学の掲示板に貼られた時間割・時刻表・建築図面。角丸もカードもない、罫線と文字組みだけの紙面
    PICTURE: 今日の予定そのもの。等幅の大きな時刻が罫線の左に吊り下がる
    COLOUR and TYPE: オフ白 #fafaf8／墨 #1c1e21、黒地は #121417／#e6e6e2、朱 #c43018（暗所 #ff6b52）。Zen Kaku Gothic New、数字は等幅
-   LAYOUT: 上から 見出し・タブ・今と次・入力。罫線で区切り、600px以下は下にタブ */
+   LAYOUT: 上から 見出し・タブ・今と次・本文。罫線で区切り、600px以下は下にタブ */
 :root {
   color-scheme: light dark;
   --bg: light-dark(#fafaf8, #121417);
@@ -2444,7 +2444,7 @@ summary:hover {
   font: 0.8rem/1.45 var(--mono);
 }
 
-/* ダイアログ・通知・ソース */
+/* ダイアログ・通知 */
 .ov {
   position: fixed;
   inset: 0;

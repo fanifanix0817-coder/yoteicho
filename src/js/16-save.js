@@ -1,4 +1,4 @@
-/* 編集ダイアログの操作（色・出欠・日付送り・複製・削除の確認）と保存 */
+/* 編集ダイアログの操作（色・出欠・日付送り・複製）と保存 */
 $("#md").addEventListener("click", (e) => {
   const c = e.target.closest("[data-col]");
   if (c) {
@@ -78,7 +78,7 @@ $("#md").addEventListener("click", (e) => {
       it = sc && sc.items.find((x) => x.id === itId);
     if (!sc || !it) return;
     const nd = addD(it.date, 1);
-    if (nd > sc.end && Math.round((pd(nd).getTime() - pd(sc.start).getTime()) / 864e5) >= 31) {
+    if (nd > sc.end && daysDiff(sc.start, nd) >= 31) {
       toast("イベントの期間（最大31日）を超えるため翌日に複製できません", false);
       return;
     }
@@ -167,6 +167,231 @@ $("#md").addEventListener("change", (e) => {
 $("#ov").addEventListener("click", (e) => {
   if (e.target.id === "ov") closeMd();
 });
+/* 編集ダイアログの保存処理（各 kind ごとに分離） */
+const mdVal = (id) => ($("#" + id)?.value || "").trim();
+const mdBadField = (fid, msg) => {
+  const el = $("#" + fid);
+  if (el) {
+    el.setAttribute("aria-invalid", "true");
+    el.focus();
+  }
+  toast(msg, false);
+};
+function saveTaskForm(id) {
+  const old = S.tasks.find((t) => t.id === id) || {};
+  const title = mdVal("f-title");
+  const due = mdVal("f-date");
+  const plan = mdVal("f-plan");
+  const tmVal = mdVal("f-time");
+  if (!title) {
+    mdBadField("f-title", "内容が空欄です。課題の内容を入力してください");
+    return false;
+  }
+  if (!reD.test(due)) {
+    mdBadField("f-date", "締切日の形式が正しくありません。日付を選び直してください");
+    return false;
+  }
+  if (tmVal && !reT.test(tmVal)) {
+    mdBadField("f-time", "締切時刻の形式が正しくありません");
+    return false;
+  }
+  if (plan && !reD.test(plan)) {
+    mdBadField("f-plan", "作業予定日の形式が正しくありません。日付を選び直してください");
+    return false;
+  }
+  snap();
+  const o = {
+    id: id || uid(),
+    title,
+    course: mdVal("f-course"),
+    due,
+    time: tmVal || cf("taskTime") || "23:59",
+    note: mdVal("f-note"),
+    status: mdVal("f-st") === "doing" ? "doing" : "",
+    plan,
+    done: old.done || false,
+  };
+  const i = S.tasks.findIndex((t) => t.id === o.id);
+  i < 0 ? S.tasks.push(o) : (S.tasks[i] = o);
+  return { ok: true };
+}
+function saveEventForm(id) {
+  const old = S.events.find((x) => x.id === id) || {};
+  const cand = {
+    id: id || uid(),
+    title: mdVal("f-title"),
+    date: mdVal("f-date"),
+    endDate: mdVal("f-edate"),
+    repeat: mdVal("f-rep"),
+    until: mdVal("f-until"),
+    skip: old.skip || [],
+    start: mdVal("f-start"),
+    end: mdVal("f-end"),
+    note: mdVal("f-note"),
+    imp: $("#f-imp").checked,
+    exam: !mdVal("f-rep") && $("#f-exam").checked,
+  };
+  const err = validateEv(cand);
+  if (err) {
+    mdBadField(err.fid, err.msg);
+    return false;
+  }
+  snap();
+  const o = fixEv(cand);
+  const i = S.events.findIndex((x) => x.id === o.id);
+  i < 0 ? S.events.push(o) : (S.events[i] = o);
+  return { ok: true };
+}
+function saveClassForm(id) {
+  const [tid, ck] = id.split("|");
+  const tm = S.terms.find((t) => t.id === tid);
+  if (!tm) return false;
+  snap();
+  const n = mdVal("f-title");
+  const old = tm.classes[ck];
+  const md = $("#md");
+  const classRemoved = !n && !!(old && old.name);
+  if (n) {
+    let col = md.dataset.col || COLS[0];
+    const same = sameCls(n, tm, ck);
+    const pick = !!md.dataset.picked || (!!old && old.name === n && !!old.pick);
+    /* 色を選び直したら同じ授業もすべてその色に（自分で選んだ色として、振り直しでも変えない）。
+       新しく置いた授業は、色を選ばなければ同じ授業の色を引き継ぎ、初めての科目なら周りと見分けやすい色にする */
+    if (md.dataset.picked)
+      same.forEach((c) => {
+        c.color = col;
+        c.pick = true;
+      });
+    else if (same.length && (!old || old.name !== n)) col = same[0].color;
+    else if (!old || old.name !== n) col = bestColor(tm, ck, n);
+    tm.classes[ck] = { name: n, room: mdVal("f-room"), teacher: mdVal("f-teacher"), memo: mdVal("f-memo"), color: col };
+    if (pick || (!md.dataset.picked && same.some((c) => c.pick))) tm.classes[ck].pick = true;
+  } else delete tm.classes[ck];
+  /* 科目名を変えたら、出欠の記録も新しい名前へ移す（同じ旧名の授業が残っていれば旧名の記録も残す） */
+  if (dlg.cur.cls && safeKey(n) && $("#f-amax")) {
+    const aVal = Math.max(0, parseInt($("#att-a")?.textContent || "0", 10) || 0);
+    const lVal = Math.max(0, parseInt($("#att-l")?.textContent || "0", 10) || 0);
+    const mx = parseInt(mdVal("f-amax"), 10);
+    const mv = mx > 0 ? mx : 0;
+    if (n === dlg.cur.cls || !hasOwn(S.att, n) || md.dataset.attDirty) {
+      if (aVal > 0 || lVal > 0 || mv > 0) {
+        const r = { a: aVal, l: lVal };
+        if (mv > 0) r.max = mv;
+        S.att[n] = r;
+      } else delete S.att[n];
+    }
+    if (n !== dlg.cur.cls && hasOwn(S.att, dlg.cur.cls) && !sameCls(dlg.cur.cls).length) delete S.att[dlg.cur.cls];
+  }
+  /* 旧名の授業がどこにも残っていなければ、課題の「科目」も新しい名前に直す（時間割の課題数・授業の課題一覧から外れないように） */
+  if (dlg.cur.cls && n && n !== dlg.cur.cls && !sameCls(dlg.cur.cls).length)
+    S.tasks.forEach((t) => {
+      if (t.course === dlg.cur.cls) t.course = n;
+    });
+  /* 授業を消したら、その升目の日ごとの変更（休講・教室）も消す */
+  if (!n) pruneOvr();
+  if (dlg.cur.okd) {
+    const key = ovk(dlg.cur.ds, ck);
+    const ov = {};
+    if ($("#f-cx").checked) ov.cancel = true;
+    if (mdVal("f-oroom")) ov.room = mdVal("f-oroom");
+    if (n && Object.keys(ov).length) S.ovr[key] = ov;
+    else delete S.ovr[key];
+  }
+  return { ok: true, msg: classRemoved ? "授業を削除しました" : "" };
+}
+function saveSchedEventForm(id) {
+  const name = mdVal("f-title");
+  const start = mdVal("f-date");
+  const end = mdVal("f-edate");
+  if (!name) {
+    mdBadField("f-title", "イベント名が空欄です。名前を入力してください");
+    return false;
+  }
+  if (!reD.test(start)) {
+    mdBadField("f-date", "開始日の形式が正しくありません");
+    return false;
+  }
+  if (!reD.test(end) || end < start) {
+    mdBadField("f-edate", "終了日は開始日以降にしてください");
+    return false;
+  }
+  if (daysDiff(start, end) + 1 > 31) {
+    mdBadField("f-edate", "イベントの期間は31日以内にしてください");
+    return false;
+  }
+  const ex = id ? (S.schedules || []).find((x) => x.id === id) : null;
+  if (ex) {
+    const out = ex.items.filter((it) => it.date < start || it.date > end);
+    if (out.length) {
+      mdBadField(
+        out[0].date < start ? "f-date" : "f-edate",
+        "期間外になる項目が " + out.length + "件あります（例：" + jd(out[0].date) + "）。先に項目を移動または削除してください",
+      );
+      return false;
+    }
+    snap();
+    ex.name = name;
+    ex.start = start;
+    ex.end = end;
+    S.schedules.sort((a, b) => a.start.localeCompare(b.start));
+    return { ok: true, msg: "保存しました" };
+  }
+  snap();
+  const sc = { id: "sc" + uid(), name, start, end, items: [] };
+  S.schedules.push(sc);
+  S.schedules.sort((a, b) => a.start.localeCompare(b.start));
+  S.cfg = Object.assign({}, S.cfg, { schedId: sc.id });
+  return { ok: true, msg: "「" + name + "」を作成しました" };
+}
+function saveSchedItemForm(id) {
+  const sc = (S.schedules || []).find((x) => x.id === dlg.cur.scId) || curSched();
+  if (!sc) return false;
+  const title = mdVal("f-title");
+  const date = mdVal("f-date");
+  const start = mdVal("f-start");
+  const rawEnd = mdVal("f-end");
+  const place = mdVal("f-place");
+  const note = mdVal("f-note");
+  const color = $("#md").dataset.col || "";
+  if (!title) {
+    mdBadField("f-title", "内容が空欄です。予定の内容を入力してください");
+    return false;
+  }
+  if (!reD.test(date)) {
+    mdBadField("f-date", "日付の形式が正しくありません");
+    return false;
+  }
+  if (!reT.test(start)) {
+    mdBadField("f-start", "開始時刻を入力してください");
+    return false;
+  }
+  const end = $("#f-e24")?.checked ? "24:00" : rawEnd ? rawEnd : fromM(Math.min(toM(start) + (+cf("evLen") || 60), 1440));
+  if (!(end === "24:00" || reT.test(end)) || end <= start) {
+    mdBadField("f-end", "終了時刻は開始時刻より後にしてください");
+    return false;
+  }
+  const newStart = date < sc.start ? date : sc.start;
+  const newEnd = date > sc.end ? date : sc.end;
+  if (daysDiff(newStart, newEnd) + 1 > 31) {
+    mdBadField("f-date", "イベントの期間（最大31日）に収まる日付にしてください");
+    return false;
+  }
+  snap();
+  const itId = id ? id.split("|")[1] : "si" + uid();
+  const o = { id: itId, date, start, end, title, place, note, color };
+  const idx = sc.items.findIndex((x) => x.id === itId);
+  idx < 0 ? sc.items.push(o) : (sc.items[idx] = o);
+  sc.start = newStart;
+  sc.end = newEnd;
+  return { ok: true };
+}
+const FORM_SAVERS = {
+  task: saveTaskForm,
+  event: saveEventForm,
+  class: saveClassForm,
+  "sched-event": saveSchedEventForm,
+  "sched-item": saveSchedItemForm,
+};
 $("#md").addEventListener("submit", (e) => {
   e.preventDefault();
   if (!dlg.cur || dlg.cur.kind === "search" || dlg.cur.kind === "info" || dlg.cur.view) return;
@@ -176,230 +401,11 @@ $("#md").addEventListener("submit", (e) => {
     f();
     return;
   }
-  const v = (id) => ($("#" + id)?.value || "").trim();
-  const { kind, id } = dlg.cur;
-  const badField = (fid, msg) => {
-    const el = $("#" + fid);
-    if (el) {
-      el.setAttribute("aria-invalid", "true");
-      el.focus();
-    }
-    toast(msg, false);
-  };
-  if (kind === "task") {
-    const old = S.tasks.find((t) => t.id === id) || {};
-    const title = v("f-title"),
-      due = v("f-date"),
-      plan = v("f-plan"),
-      tmVal = v("f-time");
-    if (!title) {
-      badField("f-title", "内容が空欄です。課題の内容を入力してください");
-      return;
-    }
-    if (!reD.test(due)) {
-      badField("f-date", "締切日の形式が正しくありません。日付を選び直してください");
-      return;
-    }
-    if (tmVal && !reT.test(tmVal)) {
-      badField("f-time", "締切時刻の形式が正しくありません");
-      return;
-    }
-    if (plan && !reD.test(plan)) {
-      badField("f-plan", "作業予定日の形式が正しくありません。日付を選び直してください");
-      return;
-    }
-    snap();
-    const o = {
-      id: id || uid(),
-      title,
-      course: v("f-course"),
-      due,
-      time: tmVal || cf("taskTime") || "23:59",
-      note: v("f-note"),
-      status: v("f-st") === "doing" ? "doing" : "",
-      plan,
-      done: old.done || false,
-    };
-    const i = S.tasks.findIndex((t) => t.id === o.id);
-    i < 0 ? S.tasks.push(o) : (S.tasks[i] = o);
-  }
-  if (kind === "event") {
-    const old = S.events.find((x) => x.id === id) || {};
-    const cand = {
-      id: id || uid(),
-      title: v("f-title"),
-      date: v("f-date"),
-      endDate: v("f-edate"),
-      repeat: v("f-rep"),
-      until: v("f-until"),
-      skip: old.skip || [],
-      start: v("f-start"),
-      end: v("f-end"),
-      note: v("f-note"),
-      imp: $("#f-imp").checked,
-      exam: !v("f-rep") && $("#f-exam").checked,
-    };
-    const err = validateEv(cand);
-    if (err) {
-      badField(err.fid, err.msg);
-      return;
-    }
-    snap();
-    const o = fixEv(cand);
-    const i = S.events.findIndex((x) => x.id === o.id);
-    i < 0 ? S.events.push(o) : (S.events[i] = o);
-  }
-  let classRemoved = false;
-  if (kind === "class") {
-    const tm = S.terms.find((t) => t.id === id.split("|")[0]),
-      ck = id.split("|")[1];
-    if (!tm) return;
-    snap();
-    const n = v("f-title"),
-      old = tm.classes[ck],
-      md = $("#md");
-    if (!n && old && old.name) classRemoved = true;
-    if (n) {
-      let col = md.dataset.col || COLS[0];
-      const same = sameCls(n, tm, ck),
-        pick = !!md.dataset.picked || (!!old && old.name === n && !!old.pick);
-      /* 色を選び直したら同じ授業もすべてその色に（自分で選んだ色として、振り直しでも変えない）。
-         新しく置いた授業は、色を選ばなければ同じ授業の色を引き継ぎ、初めての科目なら周りと見分けやすい色にする */
-      if (md.dataset.picked)
-        same.forEach((c) => {
-          c.color = col;
-          c.pick = true;
-        });
-      else if (same.length && (!old || old.name !== n)) col = same[0].color;
-      else if (!old || old.name !== n) col = bestColor(tm, ck, n);
-      tm.classes[ck] = { name: n, room: v("f-room"), teacher: v("f-teacher"), memo: v("f-memo"), color: col };
-      if (pick || (!md.dataset.picked && same.some((c) => c.pick))) tm.classes[ck].pick = true;
-    } else delete tm.classes[ck];
-    /* 科目名を変えたら、出欠の記録も新しい名前へ移す（同じ旧名の授業が残っていれば旧名の記録も残す） */
-    if (dlg.cur.cls && safeKey(n) && $("#f-amax")) {
-      const aVal = Math.max(0, parseInt($("#att-a")?.textContent || "0", 10) || 0),
-        lVal = Math.max(0, parseInt($("#att-l")?.textContent || "0", 10) || 0),
-        mx = parseInt(v("f-amax"), 10),
-        mv = mx > 0 ? mx : 0;
-      if (n === dlg.cur.cls || !hasOwn(S.att, n) || md.dataset.attDirty) {
-        if (aVal > 0 || lVal > 0 || mv > 0) {
-          const r = { a: aVal, l: lVal };
-          if (mv > 0) r.max = mv;
-          S.att[n] = r;
-        } else delete S.att[n];
-      }
-      if (n !== dlg.cur.cls && hasOwn(S.att, dlg.cur.cls) && !sameCls(dlg.cur.cls).length) delete S.att[dlg.cur.cls];
-    }
-    /* 旧名の授業がどこにも残っていなければ、課題の「科目」も新しい名前に直す（時間割の課題数・授業の課題一覧から外れないように） */
-    if (dlg.cur.cls && n && n !== dlg.cur.cls && !sameCls(dlg.cur.cls).length)
-      S.tasks.forEach((t) => {
-        if (t.course === dlg.cur.cls) t.course = n;
-      });
-    /* 授業を消したら、その升目の日ごとの変更（休講・教室）も消す */
-    if (!n) pruneOvr();
-    if (dlg.cur.okd) {
-      const key = ovk(dlg.cur.ds, ck),
-        ov = {};
-      if ($("#f-cx").checked) ov.cancel = true;
-      if (v("f-oroom")) ov.room = v("f-oroom");
-      if (n && Object.keys(ov).length) S.ovr[key] = ov;
-      else delete S.ovr[key];
-    }
-  }
-  if (kind === "sched-event") {
-    const name = v("f-title"),
-      start = v("f-date"),
-      end = v("f-edate");
-    if (!name) {
-      badField("f-title", "イベント名が空欄です。名前を入力してください");
-      return;
-    }
-    if (!reD.test(start)) {
-      badField("f-date", "開始日の形式が正しくありません");
-      return;
-    }
-    if (!reD.test(end) || end < start) {
-      badField("f-edate", "終了日は開始日以降にしてください");
-      return;
-    }
-    const span = Math.round((pd(end).getTime() - pd(start).getTime()) / 864e5) + 1;
-    if (span > 31) {
-      badField("f-edate", "イベントの期間は31日以内にしてください");
-      return;
-    }
-    const ex = id ? (S.schedules || []).find((x) => x.id === id) : null;
-    if (ex) {
-      const out = ex.items.filter((it) => it.date < start || it.date > end);
-      if (out.length) {
-        badField(
-          out[0].date < start ? "f-date" : "f-edate",
-          "期間外になる項目が " + out.length + "件あります（例：" + jd(out[0].date) + "）。先に項目を移動または削除してください",
-        );
-        return;
-      }
-      snap();
-      ex.name = name;
-      ex.start = start;
-      ex.end = end;
-      S.schedules.sort((a, b) => a.start.localeCompare(b.start));
-      closeMd();
-      save();
-      toast("保存しました", true);
-      return;
-    }
-    snap();
-    const sc = { id: "sc" + uid(), name, start, end, items: [] };
-    S.schedules.push(sc);
-    S.schedules.sort((a, b) => a.start.localeCompare(b.start));
-    S.cfg = Object.assign({}, S.cfg, { schedId: sc.id });
-    closeMd();
-    save();
-    toast("「" + name + "」を作成しました", true);
-    return;
-  }
-  if (kind === "sched-item") {
-    const sc = (S.schedules || []).find((x) => x.id === dlg.cur.scId) || curSched();
-    if (!sc) return;
-    const title = v("f-title"),
-      date = v("f-date"),
-      start = v("f-start"),
-      rawEnd = v("f-end"),
-      place = v("f-place"),
-      note = v("f-note"),
-      color = $("#md").dataset.col || "";
-    if (!title) {
-      badField("f-title", "内容が空欄です。予定の内容を入力してください");
-      return;
-    }
-    if (!reD.test(date)) {
-      badField("f-date", "日付の形式が正しくありません");
-      return;
-    }
-    if (!reT.test(start)) {
-      badField("f-start", "開始時刻を入力してください");
-      return;
-    }
-    const end = $("#f-e24")?.checked ? "24:00" : rawEnd ? rawEnd : fromM(Math.min(toM(start) + (+cf("evLen") || 60), 1440));
-    if (!(end === "24:00" || reT.test(end)) || end <= start) {
-      badField("f-end", "終了時刻は開始時刻より後にしてください");
-      return;
-    }
-    const newStart = date < sc.start ? date : sc.start,
-      newEnd = date > sc.end ? date : sc.end,
-      span = Math.round((pd(newEnd).getTime() - pd(newStart).getTime()) / 864e5) + 1;
-    if (span > 31) {
-      badField("f-date", "イベントの期間（最大31日）に収まる日付にしてください");
-      return;
-    }
-    snap();
-    const itId = id ? id.split("|")[1] : "si" + uid(),
-      o = { id: itId, date, start, end, title, place, note, color },
-      idx = sc.items.findIndex((x) => x.id === itId);
-    idx < 0 ? sc.items.push(o) : (sc.items[idx] = o);
-    sc.start = newStart;
-    sc.end = newEnd;
-  }
+  const saver = FORM_SAVERS[dlg.cur.kind];
+  if (!saver) return;
+  const res = saver(dlg.cur.id);
+  if (!res) return;
   closeMd();
   save();
-  if (classRemoved) toast("授業を削除しました", true);
+  if (res.msg) toast(res.msg, true);
 });

@@ -23,6 +23,104 @@ $("#js-cp").onclick = async () => {
     toast("下の欄に出しました。全体を選択してコピーしてください", false);
   }
 };
+/* 読み込んだデータ n のうち、今のデータにない項目だけを足し合わせる */
+function mergeImportedData(n) {
+  snap();
+  const hasEv = new Set(S.events.map((e) => e.id));
+  const hasTk = new Set(S.tasks.map((t) => t.id));
+  let addEv = 0;
+  let addTk = 0;
+  let addTm = 0;
+  let addSc = 0;
+  let skip = 0;
+
+  n.events.forEach((e) => {
+    if (!hasEv.has(e.id)) {
+      S.events.push(fixEv(e));
+      hasEv.add(e.id);
+      addEv++;
+    } else skip++;
+  });
+  n.tasks.forEach((t) => {
+    if (!hasTk.has(t.id)) {
+      S.tasks.push(t);
+      hasTk.add(t.id);
+      addTk++;
+    } else skip++;
+  });
+  Object.keys(n.ovr).forEach((k) => {
+    if (!hasOwn(S.ovr, k)) S.ovr[k] = n.ovr[k];
+  });
+  Object.keys(n.att).forEach((k) => {
+    if (!hasOwn(S.att, k)) S.att[k] = n.att[k];
+  });
+  /* クオーターは同じIDがなければ加える。既存の空クオーターと同じID（例: 初期の t1）なら取り込む側で置き換える */
+  const byId = new Map(S.terms.map((t) => [t.id, t]));
+  n.terms.forEach((t) => {
+    const ex = byId.get(t.id);
+    if (!ex) {
+      S.terms.push(t);
+      byId.set(t.id, t);
+      addTm++;
+    } else if (!Object.keys(ex.classes || {}).length && Object.keys(t.classes || {}).length) {
+      Object.assign(ex, t);
+      addTm++;
+    } else skip++;
+  });
+  S.terms.sort((a, b) => a.start.localeCompare(b.start));
+  Object.keys(n.off).forEach((k) => {
+    if (!hasOwn(S.off, k)) S.off[k] = n.off[k];
+  });
+  Object.keys(n.swap).forEach((k) => {
+    if (!hasOwn(S.swap, k)) S.swap[k] = n.swap[k];
+  });
+  S.exam = [...new Set(S.exam.concat(n.exam))].sort();
+  S.applied = [...new Set(S.applied.concat(n.applied))];
+
+  const scById = new Map((S.schedules || []).map((s) => [s.id, s]));
+  (n.schedules || []).forEach((sc) => {
+    const ex = scById.get(sc.id);
+    if (!ex) {
+      S.schedules.push(sc);
+      scById.set(sc.id, sc);
+      addSc += sc.items.length || 1;
+      return;
+    }
+    const hasIt = new Set(ex.items.map((x) => x.id));
+    sc.items.forEach((it) => {
+      if (hasIt.has(it.id)) {
+        skip++;
+        return;
+      }
+      const ns = it.date < ex.start ? it.date : ex.start;
+      const ne = it.date > ex.end ? it.date : ex.end;
+      if (daysDiff(ns, ne) + 1 > 31) {
+        skip++;
+        return;
+      }
+      ex.start = ns;
+      ex.end = ne;
+      ex.items.push(it);
+      hasIt.add(it.id);
+      addSc++;
+    });
+  });
+  S.schedules.sort((a, b) => a.start.localeCompare(b.start));
+  save();
+
+  const added = [
+    addEv ? "予定 " + addEv + "件" : "",
+    addTk ? "課題 " + addTk + "件" : "",
+    addTm ? "クオーター " + addTm + "件" : "",
+    addSc ? "タイムスケジュール " + addSc + "件" : "",
+  ].filter(Boolean);
+  toast(
+    added.length
+      ? added.join("・") + "を追加しました" + (skip ? "（同一ID " + skip + "件はスキップ）" : "")
+      : "新しく追加する項目はありませんでした" + (skip ? "（同一ID " + skip + "件）" : ""),
+    true,
+  );
+}
 function importJSON(text) {
   let j;
   try {
@@ -69,101 +167,7 @@ function importJSON(text) {
       save();
       toast("読み込みました（置き換え）", true);
     },
-    {
-      label: "今のデータに足す",
-      fn: () => {
-        snap();
-        const hasEv = new Set(S.events.map((e) => e.id)),
-          hasTk = new Set(S.tasks.map((t) => t.id));
-        let addEv = 0,
-          addTk = 0,
-          addTm = 0,
-          addSc = 0,
-          skip = 0;
-        n.events.forEach((e) => {
-          if (!hasEv.has(e.id)) {
-            S.events.push(fixEv(e));
-            hasEv.add(e.id);
-            addEv++;
-          } else skip++;
-        });
-        n.tasks.forEach((t) => {
-          if (!hasTk.has(t.id)) {
-            S.tasks.push(t);
-            hasTk.add(t.id);
-            addTk++;
-          } else skip++;
-        });
-        Object.keys(n.ovr).forEach((k) => {
-          if (!hasOwn(S.ovr, k)) S.ovr[k] = n.ovr[k];
-        });
-        Object.keys(n.att).forEach((k) => {
-          if (!hasOwn(S.att, k)) S.att[k] = n.att[k];
-        });
-        /* クオーターは同じIDがなければ加える。既存の空クオーターと同じID（例: 初期の t1）なら取り込む側で置き換える */
-        const byId = new Map(S.terms.map((t) => [t.id, t]));
-        n.terms.forEach((t) => {
-          const ex = byId.get(t.id);
-          if (!ex) {
-            S.terms.push(t);
-            byId.set(t.id, t);
-            addTm++;
-          } else if (!Object.keys(ex.classes || {}).length && Object.keys(t.classes || {}).length) {
-            Object.assign(ex, t);
-            addTm++;
-          } else skip++;
-        });
-        S.terms.sort((a, b) => a.start.localeCompare(b.start));
-        Object.keys(n.off).forEach((k) => {
-          if (!hasOwn(S.off, k)) S.off[k] = n.off[k];
-        });
-        Object.keys(n.swap).forEach((k) => {
-          if (!hasOwn(S.swap, k)) S.swap[k] = n.swap[k];
-        });
-        S.exam = [...new Set(S.exam.concat(n.exam))].sort();
-        S.applied = [...new Set(S.applied.concat(n.applied))];
-        const scById = new Map((S.schedules || []).map((s) => [s.id, s]));
-        (n.schedules || []).forEach((sc) => {
-          const ex = scById.get(sc.id);
-          if (!ex) {
-            S.schedules.push(sc);
-            scById.set(sc.id, sc);
-            addSc += sc.items.length || 1;
-          } else {
-            const hasIt = new Set(ex.items.map((x) => x.id));
-            sc.items.forEach((it) => {
-              if (!hasIt.has(it.id)) {
-                const ns = it.date < ex.start ? it.date : ex.start,
-                  ne = it.date > ex.end ? it.date : ex.end;
-                if (Math.round((pd(ne).getTime() - pd(ns).getTime()) / 864e5) + 1 > 31) {
-                  skip++;
-                  return;
-                }
-                ex.start = ns;
-                ex.end = ne;
-                ex.items.push(it);
-                hasIt.add(it.id);
-                addSc++;
-              } else skip++;
-            });
-          }
-        });
-        S.schedules.sort((a, b) => a.start.localeCompare(b.start));
-        save();
-        const added = [
-          addEv ? "予定 " + addEv + "件" : "",
-          addTk ? "課題 " + addTk + "件" : "",
-          addTm ? "クオーター " + addTm + "件" : "",
-          addSc ? "タイムスケジュール " + addSc + "件" : "",
-        ].filter(Boolean);
-        toast(
-          added.length
-            ? added.join("・") + "を追加しました" + (skip ? "（同一ID " + skip + "件はスキップ）" : "")
-            : "新しく追加する項目はありませんでした" + (skip ? "（同一ID " + skip + "件）" : ""),
-          true,
-        );
-      },
-    },
+    { label: "今のデータに足す", fn: () => mergeImportedData(n) },
     { danger: true },
   );
 }

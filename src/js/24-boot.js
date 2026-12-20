@@ -1,5 +1,4 @@
 /* 起動：読み込み、最初の描画、毎分の更新、テスト用の入口 */
-/* ---------- 起動 ---------- */
 localLoad();
 {
   const ch = store.futureLock ? false : applyImports();

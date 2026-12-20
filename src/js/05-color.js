@@ -3,10 +3,11 @@
    ・色の距離：白地と黒地（暗色の明度持ち上げ後）の両方の OKLab 距離、1型・2型色覚での距離、色相環上の角度差を組み合わせる
      （細い3pxの色帯・6pxの点では明度差より色相差が効くため色相・彩度軸を重視し、中彩度の緑・浅葱・鴬茶も赤・紫と対等に分散させる）
    ・近さの重み：同じ曜日で上下隣接 6.0、同じ時限で左右隣接 4.8、空きコマを挟んで同じ曜日に前後する授業（今日・週画面では直結）2.0、
-     斜め隣接 1.4、空き曜日を挟む同じ時限 0.8、同じ曜日 0.8、隣り合う曜日の先頭授業どうし 0.7、同じ学期内の色相分散 0.9/√N
+     斜め隣接 1.4、1日空けた同じ時限 0.4（空き曜日を挟む同じ時限 0.8 と加算され計 1.2）、同じ曜日 0.8、
+     隣り合う曜日の先頭授業どうし 0.7、同じ学期内の色相分散 0.9/√N
    ・同じ色を使う罰点：同じ学期 4.0、別の学期 0.05（まず同じ学期内の隣接・分散を最優先し、余裕があれば別学期とも色を分ける）
    ・色数に余裕がある学期では、無彩色に近い鈍色や暗すぎる補助色より見分けやすい基本色相を先に使う
-   ・探索：16×16 の事前計算表上で DSATUR＋後悔値（第2候補との差）による多点初期配置 → 1科目変更（1-opt）・2科目入替（2-opt）・
+   ・探索：色数×色数の事前計算表上で DSATUR＋後悔値（第2候補との差）による多点初期配置 → 1科目変更（1-opt）・2科目入替（2-opt）・
      3科目巡回入替（3-opt）の局所探索を行い、最悪隣接ペア（ボトルネック）も含めて最も見分けやすい配置を選ぶ */
 const cFeat = (() => {
   const memo = Object.create(null),
@@ -74,19 +75,31 @@ COLS.forEach((c, i) => {
   COL_IDX[c] = i;
 });
 
+/* 2つのコマの盤面上の位置関係から、見分けにくさに対する重みを返す */
+const cellPairWeight = (d1, p1, d2, p2) => {
+  const dd = Math.abs(d1 - d2);
+  const dp = Math.abs(p1 - p2);
+  if (dd === 0 && dp === 1) return 6.0; /* 同じ曜日で上下隣接 */
+  if (dp === 0 && dd === 1) return 4.8; /* 同じ時限で左右隣接 */
+  if (dd === 1 && dp === 1) return 1.4; /* 斜め隣接 */
+  if (dd === 0) return 0.8; /* 同じ曜日 */
+  if (dp === 0 && dd === 2) return 0.4; /* 1日空けた同じ時限 */
+  return 0;
+};
+
 /* 科目名ごとの近さの重み。extra = { term, key, name } で、まだ置いていない授業を仮に入れて計算できる */
 function colorGraph(terms, extra) {
-  const W = Object.create(null),
-    add = (a, b, w, same, sp) => {
-      if (!a || !b || a === b) return;
-      const k = a < b ? a + "\u0000" + b : b + "\u0000" + a,
-        e = (W[k] = W[k] || [0, 0, 0]);
-      e[0] += w;
-      e[1] = Math.max(e[1], same || 0);
-      e[2] += sp || 0;
-    },
-    names = new Set(),
-    per = []; /* 学期ごとの [曜日番号, 時限, 科目名] */
+  const W = Object.create(null);
+  const add = (a, b, w, same, sp) => {
+    if (!a || !b || a === b) return;
+    const k = a < b ? a + "\u0000" + b : b + "\u0000" + a;
+    const e = (W[k] = W[k] || [0, 0, 0]);
+    e[0] += w;
+    e[1] = Math.max(e[1], same || 0);
+    e[2] += sp || 0;
+  };
+  const names = new Set();
+  const per = []; /* 学期ごとの [曜日番号, 時限, 科目名] */
   terms.forEach((t) => {
     const cells = Object.entries(t.classes || {})
       .filter(([k, c]) => c && c.name && !(extra && t === extra.term && k === extra.key))
@@ -101,9 +114,9 @@ function colorGraph(terms, extra) {
     );
   });
   per.forEach((cells, ti) => {
-    const inT = new Set(cells.map((c) => c[2])),
-      byDay = new Map(),
-      byPer = new Map();
+    const inT = new Set(cells.map((c) => c[2]));
+    const byDay = new Map();
+    const byPer = new Map();
     cells.forEach(([d, p, n]) => {
       if (!byDay.has(d)) byDay.set(d, []);
       byDay.get(d).push([p, n]);
@@ -112,20 +125,7 @@ function colorGraph(terms, extra) {
     });
     cells.forEach(([d1, p1, a], i) =>
       cells.slice(i + 1).forEach(([d2, p2, b]) => {
-        const dd = Math.abs(d1 - d2),
-          dp = Math.abs(p1 - p2),
-          w =
-            dd === 0 && dp === 1
-              ? 6.0
-              : dp === 0 && dd === 1
-                ? 4.8
-                : dd === 1 && dp === 1
-                  ? 1.4
-                  : dd === 0
-                    ? 0.8
-                    : dp === 0 && dd === 2
-                      ? 0.4
-                      : 0;
+        const w = cellPairWeight(d1, p1, d2, p2);
         if (w) add(a, b, w, 0, 0);
       }),
     );
@@ -145,8 +145,8 @@ function colorGraph(terms, extra) {
     for (let i = 0; i + 1 < firsts.length; i++)
       if (firsts[i + 1][0] - firsts[i][0] === 1) add(firsts[i][1], firsts[i + 1][1], 0.7, 0, 0);
 
-    const ns = [...inT],
-      spW = 0.9 / Math.max(2, Math.sqrt(ns.length));
+    const ns = [...inT];
+    const spW = 0.9 / Math.max(2, Math.sqrt(ns.length));
     ns.forEach((a, i) => ns.slice(i + 1).forEach((b) => add(a, b, 0, 4.0, spW)));
     /* 別の学期にだけある科目とは、同じ学期内の見分けを損なわない範囲で色を分ける */
     per.forEach((o, tj) => {
@@ -276,84 +276,96 @@ function solveColors(g, cur, fixed, vars, stay, avoid) {
     return out;
   }
 
-  /* 1科目変更（1-opt）＋ 2科目入替（2-opt）＋ 3科目巡回入替（3-opt）で局所解から抜け出す */
-  const refine = (st) => {
+  /* 1科目変更（1-opt）：各科目を最もコストの低い色へ移す */
+  const tryOpt1 = (st) => {
+    let moved = false;
+    for (let a = 0; a < varIds.length; a++) {
+      const i = varIds[a];
+      let bc = st[i];
+      let bv = nodeCost(st, i, bc);
+      for (let c = 0; c < C_LEN; c++) {
+        if (c === st[i]) continue;
+        const v = nodeCost(st, i, c);
+        if (v < bv - 1e-9) {
+          bc = c;
+          bv = v;
+        }
+      }
+      if (bc !== st[i]) {
+        st[i] = bc;
+        moved = true;
+      }
+    }
+    return moved;
+  };
+  /* 2科目入替（2-opt）：異なる色の2科目の色を入れ替えて改善するなら採用 */
+  const tryOpt2 = (st) => {
+    let moved = false;
     const M = varIds.length;
-    for (let pass = 0; pass < 35; pass++) {
-      let moved = false;
-      for (let a = 0; a < M; a++) {
-        const i = varIds[a];
-        let bc = st[i],
-          bv = nodeCost(st, i, bc);
-        for (let c = 0; c < C_LEN; c++) {
-          if (c === st[i]) continue;
-          const v = nodeCost(st, i, c);
-          if (v < bv - 1e-9) {
-            bc = c;
-            bv = v;
-          }
-        }
-        if (bc !== st[i]) {
-          st[i] = bc;
-          moved = true;
+    for (let a = 0; a < M; a++) {
+      const i = varIds[a];
+      for (let b = a + 1; b < M; b++) {
+        const j = varIds[b];
+        const ci = st[i];
+        const cj = st[j];
+        if (ci === cj) continue;
+        const before = nodeCost(st, i, ci) + nodeCost(st, j, cj);
+        st[i] = cj;
+        st[j] = ci;
+        const after = nodeCost(st, i, cj) + nodeCost(st, j, ci);
+        if (after < before - 1e-9) moved = true;
+        else {
+          st[i] = ci;
+          st[j] = cj;
         }
       }
-      for (let a = 0; a < M; a++) {
-        const i = varIds[a];
-        for (let b = a + 1; b < M; b++) {
-          const j = varIds[b],
-            ci = st[i],
-            cj = st[j];
-          if (ci === cj) continue;
-          const before = nodeCost(st, i, ci) + nodeCost(st, j, cj);
+    }
+    return moved;
+  };
+  /* 3科目巡回入替（3-opt）：3科目の色を巡回させて改善するなら採用（1つ見つかったら戻る） */
+  const tryOpt3 = (st) => {
+    const M = varIds.length;
+    if (M < 3 || M > 22) return false;
+    for (let a = 0; a < M; a++) {
+      const i = varIds[a];
+      for (let b = a + 1; b < M; b++) {
+        const j = varIds[b];
+        if (st[i] === st[j]) continue;
+        const eij = edgeMap[i][j];
+        for (let d = b + 1; d < M; d++) {
+          const k = varIds[d];
+          const ci = st[i];
+          const cj = st[j];
+          const ck = st[k];
+          if (ck === ci || ck === cj) continue;
+          const eik = edgeMap[i][k];
+          const ejk = edgeMap[j][k];
+          const tri = (x, y, z) => eCost(eij, x, y) + eCost(eik, x, z) + eCost(ejk, y, z);
+          const base = nodeCost(st, i, ci) + nodeCost(st, j, cj) + nodeCost(st, k, ck) - tri(ci, cj, ck);
           st[i] = cj;
+          st[j] = ck;
+          st[k] = ci;
+          if (nodeCost(st, i, cj) + nodeCost(st, j, ck) + nodeCost(st, k, ci) - tri(cj, ck, ci) < base - 1e-9)
+            return true;
+          st[i] = ck;
           st[j] = ci;
-          const after = nodeCost(st, i, cj) + nodeCost(st, j, ci);
-          if (after < before - 1e-9) moved = true;
-          else {
-            st[i] = ci;
-            st[j] = cj;
-          }
+          st[k] = cj;
+          if (nodeCost(st, i, ck) + nodeCost(st, j, ci) + nodeCost(st, k, cj) - tri(ck, ci, cj) < base - 1e-9)
+            return true;
+          st[i] = ci;
+          st[j] = cj;
+          st[k] = ck;
         }
       }
-      if (!moved && M >= 3 && M <= 22) {
-        outer: for (let a = 0; a < M; a++) {
-          const i = varIds[a];
-          for (let b = a + 1; b < M; b++) {
-            const j = varIds[b];
-            if (st[i] === st[j]) continue;
-            const eij = edgeMap[i][j];
-            for (let d = b + 1; d < M; d++) {
-              const k = varIds[d],
-                ci = st[i],
-                cj = st[j],
-                ck = st[k];
-              if (ck === ci || ck === cj) continue;
-              const eik = edgeMap[i][k],
-                ejk = edgeMap[j][k],
-                tri = (x, y, z) => eCost(eij, x, y) + eCost(eik, x, z) + eCost(ejk, y, z),
-                base = nodeCost(st, i, ci) + nodeCost(st, j, cj) + nodeCost(st, k, ck) - tri(ci, cj, ck);
-              st[i] = cj;
-              st[j] = ck;
-              st[k] = ci;
-              if (nodeCost(st, i, cj) + nodeCost(st, j, ck) + nodeCost(st, k, ci) - tri(cj, ck, ci) < base - 1e-9) {
-                moved = true;
-                break outer;
-              }
-              st[i] = ck;
-              st[j] = ci;
-              st[k] = cj;
-              if (nodeCost(st, i, ck) + nodeCost(st, j, ci) + nodeCost(st, k, cj) - tri(ck, ci, cj) < base - 1e-9) {
-                moved = true;
-                break outer;
-              }
-              st[i] = ci;
-              st[j] = cj;
-              st[k] = ck;
-            }
-          }
-        }
-      }
+    }
+    return false;
+  };
+  /* 1-opt・2-opt・3-opt を組み合わせて局所解から抜け出す */
+  const refine = (st) => {
+    for (let pass = 0; pass < 35; pass++) {
+      const m1 = tryOpt1(st);
+      const m2 = tryOpt2(st);
+      const moved = m1 || m2 || tryOpt3(st);
       if (!moved) break;
     }
     return st;
@@ -454,12 +466,8 @@ const nameColors = (terms) => {
   return { cur, fixed };
 };
 
-/* すべての授業の色を振り直す。変えた科目の数を返す */
-function autoColor(terms, stay) {
-  const g = colorGraph(terms),
-    { cur, fixed } = nameColors(terms),
-    vars = g.names.filter((n) => !(n in fixed)),
-    col = solveColors(g, cur, fixed, vars, stay == null ? 0.08 : stay);
+/* 配色マップ col を全学期の授業へ反映し、色が変わった科目の数を返す */
+const applyColorMap = (terms, col) => {
   const seen = new Set();
   terms.forEach((t) =>
     Object.values(t.classes || {}).forEach((c) => {
@@ -469,15 +477,24 @@ function autoColor(terms, stay) {
     }),
   );
   return seen.size;
+};
+
+/* すべての授業の色を振り直す。変えた科目の数を返す */
+function autoColor(terms, stay) {
+  const g = colorGraph(terms);
+  const { cur, fixed } = nameColors(terms);
+  const vars = g.names.filter((n) => !(n in fixed));
+  const col = solveColors(g, cur, fixed, vars, stay == null ? 0.08 : stay);
+  return applyColorMap(terms, col);
 }
 
 /* 画面の「色を振り直す」操作：まず見分けにくい箇所があればそこを整え、すでに十分見分けやすい状態なら履歴を避けて別の高コントラスト配色へ切り替える */
 let rollHist = [],
   lastRollKey = "";
 function recolorCycle(terms) {
-  const g = colorGraph(terms),
-    { cur, fixed } = nameColors(terms),
-    vars = g.names.filter((n) => !(n in fixed));
+  const g = colorGraph(terms);
+  const { cur, fixed } = nameColors(terms);
+  const vars = g.names.filter((n) => !(n in fixed));
   if (!vars.length) return { n: 0, alt: false, locked: g.names.length > 0 };
   const gk = JSON.stringify([
     g.names,
@@ -499,16 +516,8 @@ function recolorCycle(terms) {
   }
   rollHist.unshift(Object.assign(Object.create(null), cur));
   if (rollHist.length > 6) rollHist.pop();
-  const col = solveColors(g, cur, fixed, vars, 0, rollHist),
-    seen = new Set();
-  terms.forEach((t) =>
-    Object.values(t.classes || {}).forEach((c) => {
-      if (!c || !c.name || !col[c.name] || c.color === col[c.name]) return;
-      c.color = col[c.name];
-      seen.add(c.name);
-    }),
-  );
-  return { n: seen.size, alt: true, locked: false };
+  const col = solveColors(g, cur, fixed, vars, 0, rollHist);
+  return { n: applyColorMap(terms, col), alt: true, locked: false };
 }
 
 /* 新しく置く授業（科目名 name、学期 tm の key の升目）にいちばん合う色。ほかの授業の色は変えない */

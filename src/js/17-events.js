@@ -1,5 +1,4 @@
-/* 全体のクリック・キーボード操作と、今日・週の前後移動 */
-/* ---------- クリック・キーボード操作 ---------- */
+/* 全体のクリック・キーボード操作、今日の日付移動、完了チェック・時限入力の変更 */
 document.addEventListener("click", (e) => {
   const agLink = e.target.closest("#nowbar a[data-ag]");
   if (agLink) {
@@ -24,7 +23,7 @@ document.addEventListener("click", (e) => {
   }
   const jp = e.target.closest("[data-jump]");
   if (jp && reD.test(jp.dataset.jump || "")) {
-    view.agOff = Math.round((pd(jp.dataset.jump).getTime() - pd(today()).getTime()) / 864e5);
+    view.agOff = daysDiff(today(), jp.dataset.jump);
     keepFocus(rToday);
     return;
   }

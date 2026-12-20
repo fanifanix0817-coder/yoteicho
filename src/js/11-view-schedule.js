@@ -27,7 +27,7 @@ function schedDays(sc) {
 }
 function schedDayNum(sc, ds) {
   if (!sc || ds < sc.start || ds > sc.end) return 0;
-  return Math.round((pd(ds).getTime() - pd(sc.start).getTime()) / 864e5) + 1;
+  return daysDiff(sc.start, ds) + 1;
 }
 function schedItemsOn(ds, sc) {
   sc = sc || curSched();
@@ -167,17 +167,15 @@ function vtimelineHTML(days, sc, opt) {
         hPct = ((b.eM - b.sM) / totalM) * 100,
         lPct = (b.col / b.cols) * 100,
         wPct = 100 / b.cols,
-        st =
-          "top:" +
-          topPct.toFixed(3) +
-          "%;height:" +
-          hPct.toFixed(3) +
-          "%;left:calc(" +
-          lPct.toFixed(3) +
-          "% + 2px);width:calc(" +
-          wPct.toFixed(3) +
-          "% - 4px);" +
-          (it.color ? "--c:" + it.color + ";" : "");
+        st = [
+          `top:${topPct.toFixed(3)}%`,
+          `height:${hPct.toFixed(3)}%`,
+          `left:calc(${lPct.toFixed(3)}% + 2px)`,
+          `width:calc(${wPct.toFixed(3)}% - 4px)`,
+          it.color ? `--c:${it.color}` : "",
+        ]
+          .filter(Boolean)
+          .join(";") + ";";
       return html`<button type="button" class="vtb${(it.color ? " col" : "") + (cur ? " now" : past ? " past" : "") + (short ? " short" : "")}" data-scitem="${sc.id}|${it.id}" data-ds="${ds}"${
         editable ? raw(' data-edit="1"') : ""
       } style="${st}" aria-label="${it.start}から${end} ${it.title}${it.place ? " " + it.place : ""}">${
@@ -383,7 +381,7 @@ $("#sc-list").addEventListener("change", (e) => {
   }
   const ns = f === "start" ? v : sc.start,
     ne = f === "end" ? v : sc.end,
-    span = Math.round((pd(ne).getTime() - pd(ns).getTime()) / 864e5) + 1;
+    span = daysDiff(ns, ne) + 1;
   if (span > 31) {
     t.value = sc[f];
     toast("イベントの期間は31日以内にしてください", false);

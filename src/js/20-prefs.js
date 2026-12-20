@@ -1,5 +1,4 @@
 /* 設定画面、スマホの＋ボタンとスワイプ */
-/* ---------- 設定画面 ---------- */
 function rPrefs() {
   $$("[data-cfg]").forEach((el) => {
     if (document.activeElement === el) return;

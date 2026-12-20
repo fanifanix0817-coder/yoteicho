@@ -5,7 +5,7 @@ const evEnd = (e) => (!e.repeat && e.endDate > e.date ? e.endDate : e.date);
 function evOn(e, ds) {
   if (e.repeat) {
     if (ds < e.date || (e.until && ds > e.until) || (Array.isArray(e.skip) && e.skip.includes(ds))) return false;
-    const n = Math.round((pd(ds).getTime() - pd(e.date).getTime()) / 864e5);
+    const n = daysDiff(e.date, ds);
     return n % (e.repeat === "biweekly" ? 14 : 7) === 0;
   }
   return e.date <= ds && ds <= evEnd(e);
@@ -25,7 +25,7 @@ function validateEv(o) {
   if (!repeat && endDate) {
     if (!reD.test(endDate) || endDate <= date)
       return { field: "endDate", fid: "f-edate", msg: "終了日は開始日より後の日にしてください" };
-    const span = Math.round((pd(endDate).getTime() - pd(date).getTime()) / 864e5) + 1;
+    const span = daysDiff(date, endDate) + 1;
     if (span > MAX_EV_DAYS)
       return { field: "endDate", fid: "f-edate", msg: "複数日の予定は" + MAX_EV_DAYS + "日以内にしてください" };
   }
@@ -62,7 +62,7 @@ function fixEv(o) {
   return o;
 }
 
-/* ---------- 共通の描画 ---------- */
+/* ---------- 授業日・クオーターの判定 ---------- */
 function termOf(ds) {
   return S.terms.find((t) => t.start <= ds && ds <= t.end);
 }

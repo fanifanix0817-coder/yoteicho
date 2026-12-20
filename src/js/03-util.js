@@ -25,7 +25,8 @@ const dayKey = (d) => {
   const g = d.getDay();
   return g === 0 ? "sun" : DAYS[g - 1];
 };
-const daysLeft = (s) => Math.round((pd(s).getTime() - pd(today()).getTime()) / 864e5);
+const daysDiff = (from, to) => Math.round((pd(to).getTime() - pd(from).getTime()) / 864e5);
+const daysLeft = (s) => daysDiff(today(), s);
 /* 教室名を升目用に短くする */
 const sr = (r) =>
   String(r || "")

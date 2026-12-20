@@ -1,7 +1,7 @@
 /* 画面：一覧（その場で編集できる表） */
-/* 一覧：Safariではボタンを押してもフォーカスが移らないので、押している間は作り直さない */
-/* 一覧で一度に作る行の数。件数が多いと入力欄だらけの表を作るのに時間がかかるので、残りは「さらに表示」で */
+/* 一度に追加表示する行数（入力欄の多い表を一度に作りすぎないため、残りは「さらに表示」で） */
 const LSTEP = 150;
+/* Safariではボタンを押してもフォーカスが移らないので、押している間は作り直さない */
 const canRL = () => !view.lEdit || (!view.ltDown && !$("#lt").contains(document.activeElement));
 function syncListEditBtn() {
   const b = $("#l-edit");

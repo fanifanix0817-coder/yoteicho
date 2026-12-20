@@ -1,5 +1,4 @@
-/* 全体検索とキーボード操作の一覧 */
-/* ---------- 全体検索（予定・課題・授業・教室・担当・メモ） ---------- */
+/* 全体検索（予定・課題・授業・教室・担当・メモ・タイムスケジュール）、キーボード操作の一覧、時間割の編集モード切替 */
 function openSearch() {
   if (!dlg.cur) dlg.lastF = document.activeElement;
   document.body.classList.add("mdopen");

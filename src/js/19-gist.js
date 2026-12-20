@@ -217,6 +217,7 @@ async function gPull(auto, ignoreSel) {
       srvAt = d._srvAt || "",
       baseSrv = g.baseSrv || "",
       srvChanged = !!(baseSrv && srvAt && srvAt !== baseSrv);
+    /* 1. 競合・未送信変更の確認（自動取り込み時） */
     if (auto && !firstEmpty) {
       if (base === 0 && !baseSrv) {
         gst("この端末とGistの両方にデータがあります。設定のGist同期から「取り込む」か「送る」を選んでください。", true, true);
@@ -237,6 +238,7 @@ async function gPull(auto, ignoreSel) {
         return;
       }
     }
+    /* 2. データの反映・移行・ローカル保存 */
     if (!firstEmpty) snap();
     else {
       store.undoBuf = null;
