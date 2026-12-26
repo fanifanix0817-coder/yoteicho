@@ -117,8 +117,6 @@ function pruneOvr() {
   }
   return n;
 }
-/* 出欠の記録のうち、その科目の授業がどのクオーターにもないもの */
-const orphanAtt = () => Object.keys(S.att).filter((k) => !sameCls(k).length);
 /* 同じ名前の授業（全クオーター）。色をそろえるのに使う */
 const sameCls = (n, skipT, skipK) =>
   S.terms.flatMap((t) =>

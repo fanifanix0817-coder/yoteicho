@@ -19,7 +19,7 @@ function icsText(opt) {
     "END:VTIMEZONE",
   ];
   const stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d+/, ""),
-    cnt = { ev: 0, tk: 0, cl: 0, sc: 0 };
+    cnt = { ev: 0, cl: 0, sc: 0 };
   const tx = (s) =>
     String(s || "")
       .replace(/\\/g, "\\\\")
@@ -89,19 +89,6 @@ function icsText(opt) {
       ve("e-" + e.id, e.title, ln);
       cnt.ev++;
     });
-  /* 課題の締切（未完了のみ。既存データ互換用） */
-  if (opt.tk)
-    S.tasks
-      .filter((t) => !t.done)
-      .forEach((t) => {
-        const tm = t.time || "23:59",
-          endTm = fromM(toM(tm) + 1),
-          ln = ["DTSTART;" + dt(t.due, tm), "DTEND;" + dt(t.due, endTm)];
-        const d = [t.course, t.note].filter(Boolean).join("\n");
-        if (d) ln.push("DESCRIPTION:" + tx(d));
-        ve("t-" + t.id, "締切：" + t.title, ln);
-        cnt.tk++;
-      });
   /* 授業（今日から最終クオーター終了まで） */
   if (opt.cl) {
     const td = today(),
@@ -162,16 +149,15 @@ function icsText(opt) {
 $("#ics-dl").onclick = async () => {
   const opt = {
     ev: $("#ix-ev").checked,
-    tk: $("#ix-tk").checked,
     cl: $("#ix-cl").checked,
     sc: !!$("#ix-sc")?.checked,
   };
-  if (!opt.ev && !opt.tk && !opt.cl && !opt.sc) {
+  if (!opt.ev && !opt.cl && !opt.sc) {
     toast("書き出すものを選んでください", false);
     return;
   }
   const r = icsText(opt),
-    n = r.cnt.ev + r.cnt.tk + r.cnt.cl + r.cnt.sc;
+    n = r.cnt.ev + r.cnt.cl + r.cnt.sc;
   if (!n) {
     toast("書き出す予定がありません", false);
     return;
@@ -179,7 +165,6 @@ $("#ics-dl").onclick = async () => {
   const st = await saveFile("yoteicho-" + stampD() + ".ics", r.text, "text/calendar");
   const parts = [
     r.cnt.ev ? "予定" + r.cnt.ev : "",
-    r.cnt.tk ? "課題" + r.cnt.tk : "",
     r.cnt.cl ? "授業" + r.cnt.cl : "",
     r.cnt.sc ? "タイムスケジュール" + r.cnt.sc : "",
   ].filter(Boolean);

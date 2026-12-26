@@ -9,105 +9,8 @@ function applyImports() {
   });
   return ch;
 }
-/* ---------- 保存データの版と移行 ----------
-   保存データには版（v）を持たせ、古い版を読み込んだときは下の移行を古い順に一度だけ当てる。
-   データの形や意味を変えるときは、ここに1行足して DATA_V を上げる（ほかの場所に移行の処理を散らさない）。
-   v1 → v2（時間割をクオーターごとに分けた）だけは形が大きく違うので norm の中で扱う */
-const eachClass = (o, f) => o.terms.forEach((t) => Object.values(t.classes || {}).forEach((c) => c && f(c)));
-/* 移行 v4 で替えた3色：旧い色 → 新しい色 */
-const OLDC2 = { "#3d5afe": "#3245b7", "#e0115f": "#a20a01", "#00a884": "#056f15" };
-/* 移行 v3 より前の色（同じ位置の COLS の色へ置き換える） */
-const OLDC = [
-  "#e0452b",
-  "#2f6fd6",
-  "#2f9d68",
-  "#c48a12",
-  "#8a4fd1",
-  "#d1478f",
-  "#2a9bb0",
-  "#6b7280",
-  "#9c6b30",
-  "#5a6acf",
-  "#b8456b",
-  "#3f8c6f",
-];
-/* 移行 v6 で替えた旧ネオン16色 → 落ち着いた顔料調の COLS へ */
-const OLDC5 = [
-  "#ff3b30",
-  "#0a7cff",
-  "#00b85c",
-  "#ffb300",
-  "#8e44ff",
-  "#ff2d8a",
-  "#00b4d8",
-  "#6b7280",
-  "#ff7a00",
-  "#3245b7",
-  "#a20a01",
-  "#056f15",
-  "#e38bfe",
-  "#950891",
-  "#9f7f12",
-  "#c3929c",
-];
-/* 移行で利用者に知らせることがあれば入る（起動時に toast で出す） */
-let migNote = null;
-/** @type {[number, string, (o: any) => void][]} [版, 内容, 移行の処理] */
-const MIGRATIONS = [
-  [
-    3,
-    "2026-11-28 授業の色を鮮やかにした：旧い色を同じ位置の新しい色へ",
-    (o) =>
-      eachClass(o, (c) => {
-        const i = OLDC.indexOf(String(c.color || "").toLowerCase());
-        if (i >= 0) c.color = COLS[i];
-      }),
-  ],
-  [
-    4,
-    "2026-11-30 見分けにくかった3色を替えた・文章入力をやめた",
-    (o) => {
-      eachClass(o, (c) => {
-        const n = OLDC2[String(c.color || "").toLowerCase()];
-        if (n) c.color = n;
-      });
-      delete o.cfg.ai;
-      delete o.cfg.chips;
-    },
-  ],
-  [
-    5,
-    "2026-11-30 授業の色の決め方を変えた：見分けにくい所だけ一度振り直す（元に戻せる）",
-    (o) => {
-      /* 版を持つ前にこの振り直しを済ませたデータ（applied に color-v2）は何もしない */
-      if (o.applied.includes("color-v2")) return;
-      const before = JSON.parse(JSON.stringify(o));
-      before.v = DATA_V;
-      before.applied = before.applied.concat("color-v2");
-      const n = autoColor(o.terms);
-      if (n) migNote = { text: "隣り合う授業が見分けやすいよう、" + n + "科目の色を変えました", undo: JSON.stringify(before) };
-    },
-  ],
-  [
-    6,
-    "2026-12-06 授業の色を紙面に馴染む落ち着いたインク調パレットへ",
-    (o) =>
-      eachClass(o, (c) => {
-        const i = OLDC5.indexOf(String(c.color || "").toLowerCase());
-        if (i >= 0) c.color = COLS[i];
-      }),
-  ],
-];
-const DATA_V = MIGRATIONS[MIGRATIONS.length - 1][0];
-/* 起動時：移行で知らせることがあれば、元に戻せる形で出す */
-function showMigNote() {
-  if (!migNote) return;
-  const m = migNote;
-  migNote = null;
-  store.undoBuf = m.undo;
-  store.undoArm = true;
-  setTimeout(() => toast(m.text, true), 0);
-}
+/* 保存データの版（将来の形変更に備えて持つ。既存データは v6 以下もそのまま読み込める） */
+const DATA_V = 7;
 
 /* ---------- 保存 ---------- */
 /* 保存の状態 */
@@ -116,7 +19,6 @@ const store = {
   undoBuf: null /* 元に戻すための直前の状態 */,
   undoLoc: null /* 元に戻すための端末表示設定の控え */,
   undoArm: false /* 直後の save() では元に戻すを消さない */,
-  ndT: null /* 締切通知を確かめるまでの待ちタイマー */,
   futureLock: false /* この版より新しいデータを読んだため自動上書きを抑止中か */,
   pendStorage: null /* 編集中のため保留した他タブからの最新データ */,
 };
@@ -174,10 +76,8 @@ function localLoad() {
     if (
       isObj(j) &&
       (j.v ||
-        Array.isArray(j.tasks) ||
         Array.isArray(j.events) ||
         Array.isArray(j.terms) ||
-        isObj(j.classes) ||
         Array.isArray(j.schedules) ||
         isObj(j.cfg) ||
         isObj(j.off) ||
@@ -196,7 +96,6 @@ const isYmd = (s) => /^\d{4}-\d{2}-\d{2}$/.test(String(s));
 const isObj = (x) => !!x && typeof x === "object" && !Array.isArray(x);
 const BADK = new Set(["__proto__", "constructor", "prototype"]);
 const hasOwn = (o, k) => !!o && Object.prototype.hasOwnProperty.call(o, k);
-const safeKey = (k) => typeof k === "string" && !!k && !BADK.has(k);
 const cleanVal = (v) => {
   if (Array.isArray(v)) return v.map(cleanVal);
   if (!isObj(v)) return v;
@@ -213,10 +112,6 @@ const safeRec = (x, ok, clone) => {
 };
 const safeStr = (s, fb = "") =>
   typeof s === "string" ? s : typeof s === "number" && Number.isFinite(s) ? String(s) : fb;
-const nonNegInt = (v) => {
-  const n = Math.floor(Number(v));
-  return Number.isFinite(n) && n >= 0 ? n : 0;
-};
 const safeCol = (c) => (/^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(String(c || "")) ? String(c) : COLS[0]);
 const reSlot = /^(?:mon|tue|wed|thu|fri|sat|sun)-[1-9]\d*$/;
 const reOvr = /^\d{4}-\d{2}-\d{2}\|(?:mon|tue|wed|thu|fri|sat|sun)-[1-9]\d*$/;
@@ -247,37 +142,6 @@ function normOvr(raw) {
     if (Object.keys(ov).length) out[k] = ov;
   }
   return out;
-}
-
-function normAtt(raw) {
-  const out = {};
-  if (!isObj(raw)) return out;
-  for (const k of Object.keys(raw)) {
-    if (BADK.has(k) || !isObj(raw[k])) continue;
-    const r = { a: nonNegInt(raw[k].a), l: nonNegInt(raw[k].l) };
-    const mx = nonNegInt(raw[k].max);
-    if (mx > 0) r.max = mx;
-    out[k] = r;
-  }
-  return out;
-}
-
-function normTasks(list) {
-  const seen = new Set();
-  return list
-    .filter((t) => isObj(t) && isYmd(t.due || ""))
-    .map((src) => {
-      const t = cleanVal(src);
-      t.id = uniqId(t.id, seen);
-      t.title = normStr(t.title, "（無題）");
-      t.course = safeStr(t.course);
-      t.note = safeStr(t.note);
-      t.status = t.status === "doing" ? "doing" : "";
-      t.done = toBool(t.done);
-      if (!reT.test(t.time || "")) t.time = "23:59";
-      t.plan = t.plan && !isYmd(t.plan) ? "" : safeStr(t.plan);
-      return t;
-    });
 }
 
 function normEvents(list) {
@@ -363,55 +227,29 @@ function normSchedules(list) {
 
 function norm(j) {
   j = isObj(j) ? j : {};
-  migNote = null;
-  /* 版のないデータ：時間割を持っていれば v2 時代のもの、何もなければ（初めて開いたとき）今の版 */
   const rawV = +j.v || 0;
   const isFuture = rawV > DATA_V;
-  const from = rawV || (Array.isArray(j.terms) || isObj(j.classes) ? 2 : DATA_V);
+  const base = Array.isArray(j.terms) ? null : preset();
   const o = {
     v: isFuture ? rawV : DATA_V,
     updatedAt: Number.isFinite(+j.updatedAt) && +j.updatedAt > 0 ? +j.updatedAt : 0,
     periods: Array.isArray(j.periods) && j.periods.length ? j.periods : P0.map(([s, e]) => ({ s, e })),
-    tasks: Array.isArray(j.tasks) ? j.tasks : [],
     events: Array.isArray(j.events) ? j.events : [],
     applied: Array.isArray(j.applied) ? j.applied.filter((x) => typeof x === "string") : [],
+    terms: base ? base.terms : j.terms,
+    off: base ? Object.assign({}, base.off, isObj(j.off) ? j.off : {}) : isObj(j.off) ? j.off : {},
+    exam: base ? base.exam.concat(Array.isArray(j.exam) ? j.exam : []) : Array.isArray(j.exam) ? j.exam : [],
+    swap: base ? Object.assign({}, base.swap, isObj(j.swap) ? j.swap : {}) : isObj(j.swap) ? j.swap : {},
   };
   if (isFuture) o.futureV = true;
-  if (Array.isArray(j.terms)) {
-    o.terms = j.terms;
-    o.off = isObj(j.off) ? j.off : {};
-    o.exam = Array.isArray(j.exam) ? j.exam : [];
-    o.swap = isObj(j.swap) ? j.swap : {};
-  } else {
-    Object.assign(o, preset());
-    if (isObj(j.off)) o.off = Object.assign({}, o.off, j.off);
-    if (Array.isArray(j.exam)) o.exam = o.exam.concat(j.exam);
-    if (isObj(j.swap)) o.swap = Object.assign({}, o.swap, j.swap);
-    const old = safeRec(j.classes, (k, v) => reSlot.test(k) && isObj(v), true);
-    const t = o.terms.find((x) => x.start <= today() && today() <= x.end) || o.terms[0];
-    if (t) for (const k in old) if (!t.classes[k] && old[k] && old[k].name) t.classes[k] = old[k];
-    const hasLegacy =
-      +j.v > 0 ||
-      isObj(j.classes) ||
-      Array.isArray(j.tasks) ||
-      Array.isArray(j.events) ||
-      Array.isArray(j.schedules) ||
-      isObj(j.cfg) ||
-      isObj(j.off) ||
-      Array.isArray(j.exam) ||
-      isObj(j.swap);
-    if (hasLegacy) o.migrated = true;
-  }
-  /* 共有設定、この日だけの授業の変更（休講・教室）、科目ごとの出欠 */
+  /* 共有設定、この日だけの授業の変更（休講・教室） */
   o.cfg = safeRec(
     j.cfg,
     (k, v) =>
       typeof v === "string" || typeof v === "boolean" || (typeof v === "number" && Number.isFinite(v)),
   );
   o.ovr = normOvr(j.ovr);
-  o.att = normAtt(j.att);
   /* 壊れた項目で描画全体が止まらないよう、日付のない項目は落とし、ID の重複・時刻の書式をそろえる（元の引数は書き換えない） */
-  o.tasks = normTasks(o.tasks);
   o.events = normEvents(o.events);
   o.periods = o.periods
     .filter((p) => isObj(p) && reT.test(p.s || "") && reT.test(p.e || "") && p.s < p.e)
@@ -422,10 +260,6 @@ function norm(j) {
   o.exam = [...new Set((Array.isArray(o.exam) ? o.exam : []).filter((d) => isYmd(d)))];
   o.swap = safeRec(o.swap, (k, v) => isYmd(k) && DAYS.includes(v));
   o.schedules = normSchedules(j.schedules);
-  MIGRATIONS.forEach(([v, , f]) => {
-    if (from < v) f(o);
-  });
-  if (from < DATA_V) o.migrated = true; /* 新しい版で保存し直す */
   return o;
 }
 S = norm({});
@@ -474,7 +308,6 @@ function applyPendStorage() {
   }
   if ((+j.updatedAt || 0) <= (S.updatedAt || 0)) return;
   S = norm(j);
-  delete S.migrated;
   store.futureLock = !!S.futureV;
   store.undoBuf = null;
   $("#undo").hidden = true;

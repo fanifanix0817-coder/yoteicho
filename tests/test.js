@@ -142,15 +142,9 @@ setTimeout(async () => {
     eq("週の始まり切替（日曜⇔月曜）", [sun, mon], [[0, "11/29(日) 〜 12/5(土)"], "11/30(月) 〜 12/6(日)"]);
   }
 
-  // 授業の色割り当て・移行
+  // 授業の色割り当て
   {
     const D = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
-    const old = T.norm({ v: 2, cfg: { ai: "off", chips: true, hol: true }, terms: [{ id: "q", name: "Q", start: "2026-10-01", end: "2026-12-31", classes: { "mon-1": { name: "A", color: "#e0452b" }, "mon-2": { name: "B", color: "#3d5afe" } } }] });
-    eq("旧版データ移行（版更新・不要設定削除・旧色置換）", [
-      old.v, "ai" in old.cfg, "chips" in old.cfg, old.cfg.hol,
-      old.terms[0].classes["mon-1"].color !== "#e0452b",
-      old.terms[0].classes["mon-2"].color !== "#3d5afe",
-    ], [T.DATA_V, false, false, true, true, true]);
     const saved = T.S.terms, tm = { id: "z", name: "Z", start: "2027-04-01", end: "2027-07-31", classes: {} };
     T.S.terms = [tm];
     let i = 0;
@@ -169,18 +163,18 @@ setTimeout(async () => {
     T.S.terms = saved;
   }
 
-  // 壊れたデータ・不正キー・非破壊norm・掃除・課題期限切れ
+  // 壊れたデータ・不正キー・非破壊norm・掃除
   {
-    const bad = JSON.parse('{"tasks":[{"title":"x","due":""},{"id":123,"title":"ok","due":"2026-12-01","time":"99"}],"events":[null,{"title":"e","date":"bad"},{"title":"rep","date":"2026-12-01","repeat":"weekly","skip":"bad"}],"off":{"__proto__":{"polluted":1},"bad":"x","2026-12-01":"休"},"swap":{"2026-12-02":"invalid","2026-12-03":"mon"},"exam":["bad","2026-12-04"],"ovr":[],"att":[],"terms":[null,{"id":"q|bad","name":"Q1","start":"2026-12-31","end":"2026-10-01","classes":{"mon-1":{"name":"constructor","color":"#f00;background:url(x)"},"bad-slot":{"name":"B","color":"#ff3b30"}}}]}');
+    const bad = JSON.parse('{"tasks":[{"title":"x","due":"2026-12-01"}],"events":[null,{"title":"e","date":"bad"},{"title":"rep","date":"2026-12-01","repeat":"weekly","skip":"bad"}],"off":{"__proto__":{"polluted":1},"bad":"x","2026-12-01":"休"},"swap":{"2026-12-02":"invalid","2026-12-03":"mon"},"exam":["bad","2026-12-04"],"ovr":[],"att":{"英語":{"a":1}},"terms":[null,{"id":"q|bad","name":"Q1","start":"2026-12-31","end":"2026-10-01","classes":{"mon-1":{"name":"constructor","color":"#f00;background:url(x)"},"bad-slot":{"name":"B","color":"#ff3b30"}}}]}');
     const snapIn = JSON.stringify(bad), n = T.norm(bad);
-    eq("norm：不正データ無害化・逆転期間補正・非破壊", [
+    eq("norm：不正データ無害化・不要キー除外・逆転期間補正・非破壊", [
       JSON.stringify(bad) === snapIn,
-      n.tasks.length, n.tasks[0].id, n.tasks[0].time,
+      "tasks" in n, "att" in n,
       n.events.length, n.events[0].skip,
       Array.isArray(n.ovr), Object.prototype.hasOwnProperty.call(n.off, "__proto__"),
       n.terms[0].id.includes("|"), n.terms[0].start, n.terms[0].end,
       n.terms[0].classes["mon-1"].color, "bad-slot" in n.terms[0].classes,
-    ], [true, 1, "123", "23:59", 1, [], false, false, false, "2026-10-01", "2026-12-31", T.COLS[0], false]);
+    ], [true, false, false, 1, [], false, false, false, "2026-10-01", "2026-12-31", T.COLS[0], false]);
 
     const t0 = T.S.terms[0], ds = t0.start;
     t0.classes["wed-1"] = { name: "物理", color: "#ff3b30" };
@@ -198,25 +192,16 @@ setTimeout(async () => {
     eq("授業削除でovrも掃除される", Object.keys(T.S.ovr).includes(ds + "|wed-1"), false);
     delete t0.classes["thu-1"];
 
-    // 既存タスクデータは norm() で壊れず保持される
-    const savedT = T.S.tasks;
-    T.S.tasks = [
-      { id: "ovt", title: "朝の課題", due: "2026-12-02", time: "09:00", done: false },
-      { id: "tdt", title: "夕方の課題", due: "2026-12-02", time: "17:00", done: false },
-    ];
-    const keptTasks = T.norm(T.S).tasks.length === 2;
     T.S.events.push({ id: "evInert", title: "確認予定", date: "2026-12-02" });
     T.openMd("event", "evInert");
     const toastInertWhenOpen = !!doc.querySelector("#toast").inert;
     T.closeMd();
     const toastActiveWhenClosed = !doc.querySelector("#toast").inert;
     T.S.events = T.S.events.filter((e) => e.id !== "evInert");
-    eq("既存課題データ互換保持・モーダル表示中はトーストもinertで閉じ込める", [
-      keptTasks,
+    eq("モーダル表示中はトーストもinertで閉じ込める", [
       toastInertWhenOpen,
       toastActiveWhenClosed,
-    ], [true, true, true]);
-    T.S.tasks = savedT;
+    ], [true, true]);
   }
 
   // Gist 同期（競合検知・不正JSON拒否・UTF-8 keepalive・送信中再送・自動pull保護）
@@ -230,7 +215,7 @@ setTimeout(async () => {
     dom.window.fetch = async (url, opt) => {
       calls.push({ method: opt.method, keepalive: opt.keepalive });
       if (opt.method === "GET")
-        return { ok: true, status: 200, json: async () => ({ files: { "yoteicho.json": { content: JSON.stringify(remotePayload || { v: T.DATA_V, updatedAt: remoteUpd, tasks: [] }) } } }) };
+        return { ok: true, status: 200, json: async () => ({ files: { "yoteicho.json": { content: JSON.stringify(remotePayload || { v: T.DATA_V, updatedAt: remoteUpd, events: [] }) } } }) };
       if (holdPatch) { const p = holdPatch; holdPatch = null; await p; }
       return { ok: true, status: 200, json: async () => ({ id: "g1" }) };
     };
@@ -267,7 +252,7 @@ setTimeout(async () => {
     const holdGet = new Promise((r) => (releaseGet = r));
     dom.window.fetch = async () => {
       await holdGet;
-      return { ok: true, status: 200, json: async () => ({ files: { "yoteicho.json": { content: JSON.stringify({ v: T.DATA_V, updatedAt: Date.now() + 99999, events: [{ id: "rem1", title: "リモート", date: "2026-12-02" }], tasks: [] }) } } }) };
+      return { ok: true, status: 200, json: async () => ({ files: { "yoteicho.json": { content: JSON.stringify({ v: T.DATA_V, updatedAt: Date.now() + 99999, events: [{ id: "rem1", title: "リモート", date: "2026-12-02" }] }) } } }) };
     };
     const pullP = T.gPull(true);
     T.S.events.push({ id: "loc1", title: "編集中ローカル", date: "2026-12-02" });
@@ -281,8 +266,8 @@ setTimeout(async () => {
 
   // .ics の改行・75バイト折り返し・インジェクション対策（VALARM 通知は出力しない）
   {
-    T.S.tasks.push({ id: "t1\r\nINJECT:1", title: "とても長い件名の課題".repeat(6), note: "a\rb", due: "2026-12-10", time: "17:00", done: false });
-    const icsRaw = T.icsText({ ev: true, tk: true, cl: false }).text, ics = icsRaw.split("\r\n");
+    T.S.events.push({ id: "e1\r\nINJECT:1", title: "とても長い件名の予定".repeat(6), note: "a\rb", date: "2026-12-10", start: "17:00", end: "18:00" });
+    const icsRaw = T.icsText({ ev: true, cl: false }).text, ics = icsRaw.split("\r\n");
     eq(".ics 折り返し・整合性・改行無害化・通知なし", [
       Math.max(...ics.map((l) => Buffer.byteLength(l))) <= 75,
       ics.filter((l) => l === "BEGIN:VEVENT").length === ics.filter((l) => l === "END:VEVENT").length,
@@ -290,7 +275,7 @@ setTimeout(async () => {
       icsRaw.includes("BEGIN:VALARM"),
       icsRaw.includes("a\\nb"),
     ], [true, true, false, false, true]);
-    T.S.tasks = T.S.tasks.filter((t) => !t.id.startsWith("t1\r\n"));
+    T.S.events = T.S.events.filter((e) => !e.id.startsWith("e1\r\n"));
   }
 
   // タイムスケジュールモード：正規化・重なり配置・モード切替とデータ保持・.ics・JSONマージ
@@ -319,7 +304,6 @@ setTimeout(async () => {
       v: 5,
       cfg: { mode: "schedule", schedId: "ev1" },
       events: [{ id: "re1", title: "通常予定", date: "2026-12-02", start: "10:00", end: "11:00" }],
-      tasks: [{ id: "rt1", title: "通常課題", due: "2026-12-02", time: "12:00", done: false }],
       terms: [{ id: "t1", name: "3Q", start: "2026-10-01", end: "2026-12-31", classes: { "wed-2": { name: "通常授業", color: "#ff3b30" } } }],
       schedules: [{
         id: "ev1", name: "冬合宿", start: "2026-12-02", end: "2026-12-04",
@@ -351,12 +335,12 @@ setTimeout(async () => {
       schedules: [{ id: "ev1", name: "冬合宿", start: "2026-12-02", end: "2026-12-04", items: [{ id: "s1", date: "2026-12-02", start: "10:00", end: "11:30", title: "重複" }, { id: "s9", date: "2026-12-04", start: "15:00", end: "16:00", title: "閉会式" }] }],
     }));
     doc.querySelector("#f-alt").click();
-    const scIcs = T.icsText({ ev: false, tk: false, cl: false, sc: true });
+    const scIcs = T.icsText({ ev: false, cl: false, sc: true });
     eq("モード復元・JSONマージ・.ics書き出し", [
       doc.body.dataset.mode,
-      T.S.events.length, T.S.tasks.length, T.S.schedules[0].items.length,
+      T.S.events.length, T.S.schedules[0].items.length,
       scIcs.cnt.sc, scIcs.text.includes("SUMMARY:閉会式"),
-    ], ["timetable", 1, 1, 4, 4, true]);
+    ], ["timetable", 1, 4, 4, true]);
     T.S = T.norm(savedS);
     T.route();
   }
@@ -390,7 +374,7 @@ setTimeout(async () => {
     dom.window.fetch = async () => ({
       ok: true,
       status: 200,
-      json: async () => ({ files: { "yoteicho.json": { content: JSON.stringify({ v: T.DATA_V, updatedAt: 2000, tasks: [] }) } } }),
+      json: async () => ({ files: { "yoteicho.json": { content: JSON.stringify({ v: T.DATA_V, updatedAt: 2000, events: [] }) } } }),
     });
     T.gset({ tok: "tok1", id: "g1", base: 1000, auto: false });
     await T.gPush(false, true);
@@ -411,34 +395,26 @@ setTimeout(async () => {
   // レビュー指摘の回帰確認：版なしデータ保護・文字列真偽値・Gist競合/初回接続・容量不足時の控え保持・先頭空き・スケジュール保護・ICS・祝日・フォーカス
   {
     const savedS = JSON.parse(JSON.stringify(T.S));
-    // 1. 版なしデータの読み込みと norm({}) の migrated フラグ
-    const emptyNorm = T.norm({});
+    // 1. 版なしデータの読み込みと文字列真偽値の正規化
     const origLS = dom.window.localStorage.getItem("yoteicho-v1");
     dom.window.localStorage.setItem(
       "yoteicho-v1",
       JSON.stringify({
-        tasks: [{ id: "old-t", title: "版なし課題", due: "2026-12-10", done: "false" }],
         events: [{ id: "old-e", title: "版なし予定", date: "2026-12-10", imp: "false", exam: "false" }],
       }),
     );
     T.S = T.norm({});
     T.localLoad();
     const loadedNoV = [
-      !!emptyNorm.migrated,
       T.S.v,
-      T.S.tasks.length,
-      T.S.tasks[0] && T.S.tasks[0].done,
       T.S.events.length,
       T.S.events[0] && T.S.events[0].imp,
       T.S.events[0] && T.S.events[0].exam,
     ];
     if (origLS == null) dom.window.localStorage.removeItem("yoteicho-v1");
     else dom.window.localStorage.setItem("yoteicho-v1", origLS);
-    eq("版なしデータ読み込み・不要migrated抑止・文字列真偽値正規化", loadedNoV, [
-      false,
+    eq("版なしデータ読み込み・文字列真偽値正規化", loadedNoV, [
       T.DATA_V,
-      1,
-      false,
       1,
       false,
       false,
@@ -461,7 +437,7 @@ setTimeout(async () => {
               v: T.DATA_V,
               updatedAt: 2000,
               events: [{ id: "remB", title: "リモート編集", date: "2026-12-02" }],
-              tasks: [],
+              events: [],
             }),
           },
         },
@@ -490,7 +466,7 @@ setTimeout(async () => {
     ]);
 
     // 3. 容量不足時に本体保存が最後まで失敗したら自動控えを復元する
-    const snapVal = JSON.stringify([{ d: "2026-12-01", t: 1, data: { events: [], tasks: [] } }]);
+    const snapVal = JSON.stringify([{ d: "2026-12-01", t: 1, data: { events: [] } }]);
     dom.window.localStorage.setItem("yoteicho-v1-snaps", snapVal);
     const proto = Object.getPrototypeOf(dom.window.localStorage);
     const origSet = proto.setItem;
@@ -554,20 +530,20 @@ setTimeout(async () => {
       longGapHtml.includes('class="gap"'),
     ], [true, false]);
 
-    // 6. .ics 課題DTEND（1分後、23:59→翌日00:00）と日本語IDのUID一意性
+    // 6. .ics 同時刻予定DTEND（1分後、23:59→翌日00:00）と日本語IDのUID一意性
     T.S = T.norm({
       v: T.DATA_V,
-      tasks: [
-        { id: "課題あ", title: "レポートA", due: "2026-12-10", time: "23:59", done: false },
-        { id: "課題い", title: "レポートB", due: "2026-12-10", time: "17:00", done: false },
+      events: [
+        { id: "予定あ", title: "集合A", date: "2026-12-10", start: "23:59", end: "23:59" },
+        { id: "予定い", title: "集合B", date: "2026-12-10", start: "17:00", end: "17:00" },
       ],
     });
-    const icsLines = T.icsText({ ev: false, tk: true, cl: false }).text.split("\r\n");
+    const icsLines = T.icsText({ ev: true, cl: false }).text.split("\r\n");
     const uids = icsLines.filter((l) => l.startsWith("UID:"));
-    eq(".ics 課題DTEND>DTSTART・日本語IDの一意UID", [
+    eq(".ics DTEND>DTSTART・日本語IDの一意UID", [
       icsLines.includes("DTSTART;TZID=Asia/Tokyo:20261210T235900"),
       icsLines.includes("DTEND;TZID=Asia/Tokyo:20261211T000000"),
-      new Set(uids).size === 2 && !uids.includes("UID:t-@yoteicho"),
+      new Set(uids).size === 2 && !uids.includes("UID:e-@yoteicho"),
     ], [true, true, true]);
 
     // 7. 2020/2021年五輪祝日特例と2019年範囲外ガード
@@ -629,7 +605,7 @@ setTimeout(async () => {
               v: T.DATA_V,
               updatedAt: 9999,
               events: [{ id: "remDlg", title: "編集中リモート", date: "2026-12-05" }],
-              tasks: [],
+              events: [],
             }),
           },
         },
@@ -742,7 +718,6 @@ setTimeout(async () => {
               v: T.DATA_V,
               updatedAt: 9999,
               events: [{ id: "remPer", title: "リモート予定", date: "2026-12-05" }],
-              tasks: [],
             }),
           },
         },
@@ -764,7 +739,7 @@ setTimeout(async () => {
     // 10-5. 未来版データの保持と読み込み拒否・単調増加updatedAt・入力中の自動pull抑止
     const futureNorm = T.norm({ v: T.DATA_V + 1, updatedAt: 500, events: [{ id: "fe1", title: "未来", date: "2026-12-05" }] });
     T.S = T.norm({ v: T.DATA_V, updatedAt: 100, events: [{ id: "cur1", title: "現在", date: "2026-12-05" }] });
-    T.importJSON(JSON.stringify({ v: T.DATA_V + 1, events: [{ id: "fe2", title: "未来JSON", date: "2026-12-05" }], tasks: [] }));
+    T.importJSON(JSON.stringify({ v: T.DATA_V + 1, events: [{ id: "fe2", title: "未来JSON", date: "2026-12-05" }] }));
     const rejectedFutureJson = !T.S.events.some((e) => e.id === "fe2") && !doc.querySelector("#ov").classList.contains("on");
     T.gset({ tok: "tok1", id: "g1", base: 100, auto: true });
     dom.window.fetch = async () => ({
@@ -777,7 +752,7 @@ setTimeout(async () => {
               v: T.DATA_V + 1,
               updatedAt: 99999,
               events: [{ id: "fe3", title: "未来Gist", date: "2026-12-05" }],
-              tasks: [],
+              events: [],
             }),
           },
         },
@@ -833,13 +808,9 @@ setTimeout(async () => {
       repExamFixed.exam === false && T.isExam(repExamFixed) === false,
     ], [true, true, true]);
 
-    // 10-7. norm() の重複ID解消・不正periods除外・cfg/ovr/att正規化・CSSの印刷ライト化と入力枠コントラスト・アイコン個別ハッシュ
+    // 10-7. norm() の重複ID解消・不正periods除外・cfg/ovr正規化・CSSの印刷ライト化と入力枠コントラスト・アイコン個別ハッシュ
     const dirtyNorm = T.norm({
       v: T.DATA_V,
-      tasks: [
-        { id: "dup", title: "A", due: "2026-12-03", course: { bad: 1 } },
-        { id: "dup", title: "B", due: "2026-12-04" },
-      ],
       events: [
         { id: "de", title: "E1", date: "2026-12-03" },
         { id: "de", title: "E2", date: "2026-12-04" },
@@ -850,21 +821,18 @@ setTimeout(async () => {
       ],
       cfg: { accent: "shu", badObj: { x: 1 } },
       ovr: { "2026-12-02|mon-1": { cancel: true, room: { bad: 1 } } },
-      att: { 英語: { a: -3, l: "2", max: "abc" } },
     });
     const htmlBuilt = fs.readFileSync(path.join(dir, "index.html"), "utf8");
     const svgHashMatch = htmlBuilt.match(/icon\.svg\?v=([0-9a-f]+)/);
     const pngHashMatch = htmlBuilt.match(/icon-192\.png\?v=([0-9a-f]+)/);
     eq("norm堅牢性（重複ID・periods・型正規化）・印刷CSS・入力枠変数・アイコン個別ハッシュ", [
-      new Set(dirtyNorm.tasks.map((t) => t.id)).size === 2 && dirtyNorm.tasks[0].course === "",
       new Set(dirtyNorm.events.map((e) => e.id)).size === 2,
       dirtyNorm.periods.length === 1 && dirtyNorm.periods[0].s === "09:00",
       dirtyNorm.cfg.accent === "shu" && !("badObj" in dirtyNorm.cfg),
       dirtyNorm.ovr["2026-12-02|mon-1"].cancel === true && !("room" in dirtyNorm.ovr["2026-12-02|mon-1"]),
-      dirtyNorm.att["英語"].a === 0 && dirtyNorm.att["英語"].l === 2 && !("max" in dirtyNorm.att["英語"]),
       cssText.includes("--line-strong:") && /@media print[\s\S]*color-scheme:\s*light\s*!important/.test(cssText),
       !!svgHashMatch && !!pngHashMatch && svgHashMatch[1] !== pngHashMatch[1],
-    ], [true, true, true, true, true, true, true, true]);
+    ], [true, true, true, true, true, true]);
 
     // 10-8. 週・月・今日の追加導線統一（週の個別＋・月下の重複ボタンなし、ヘッダー追加で選択日を自動引き継ぎ）
     T.S.cfg = Object.assign({}, T.S.cfg, { editMode: true });
@@ -1018,7 +986,7 @@ setTimeout(async () => {
     doc.querySelector("#f-alt").click();
     const mergedSc = [T.S.schedules[0].end, T.S.schedules[0].items.map((x) => x.id)];
 
-    // 検索で65件の過去課題があっても授業が先頭に出て切り捨てられない
+    // 検索で65件の過去予定があっても授業が先頭に出て切り捨てられない
     T.S = T.norm({
       v: T.DATA_V,
       terms: [
@@ -1030,12 +998,10 @@ setTimeout(async () => {
           classes: { "mon-1": { name: "英語I", color: "#2b63a8" } },
         },
       ],
-      tasks: Array.from({ length: 65 }, (_, i) => ({
-        id: "tk" + i,
-        title: "英語小テスト" + i,
-        course: "英語I",
-        due: "2026-10-10",
-        done: true,
+      events: Array.from({ length: 65 }, (_, i) => ({
+        id: "ev" + i,
+        title: "英語セミナー" + i,
+        date: "2026-10-10",
       })),
     });
     T.openSearch();
@@ -1052,7 +1018,7 @@ setTimeout(async () => {
         updated_at: "2026-12-02T02:00:00Z",
         files: {
           "yoteicho.json": {
-            content: JSON.stringify({ v: T.DATA_V, events: [{ id: "g0", title: "旧Gist", date: "2026-12-05" }], tasks: [] }),
+            content: JSON.stringify({ v: T.DATA_V, events: [{ id: "g0", title: "旧Gist", date: "2026-12-05" }] }),
           },
         },
       }),

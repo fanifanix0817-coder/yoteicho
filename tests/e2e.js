@@ -18,9 +18,8 @@ const eq = (name, got, want) => {
   }
 };
 const SEED = {
-  v: 6,
+  v: 7,
   cfg: { editMode: true },
-  tasks: [],
   events: [
     { id: "e1", title: "面談", date: "2026-12-02", start: "14:40", end: "15:10" },
     { id: "e2", title: "サークル", date: "2026-12-04", start: "18:00", end: "20:00" },

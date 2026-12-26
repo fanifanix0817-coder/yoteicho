@@ -2,12 +2,10 @@
 localLoad();
 {
   const ch = store.futureLock ? false : applyImports();
-  if (!store.futureLock && (S.migrated || ch)) {
-    delete S.migrated;
+  if (!store.futureLock && ch) {
     S.updatedAt = Math.max(Date.now(), (S.updatedAt || 0) + 1);
     localSave();
   }
-  showMigNote();
 }
 dailySnap();
 {
@@ -97,7 +95,6 @@ if (window.__YT === true)
     gLocalEmpty,
     gAutoPull,
     pruneOvr,
-    orphanAtt,
     reD,
     reT,
     lk,

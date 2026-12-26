@@ -40,13 +40,11 @@ const gDefaultTerms = () => {
 };
 const gLocalEmpty = () =>
   !S.events.length &&
-  !S.tasks.length &&
   !(S.schedules && S.schedules.length) &&
   !Object.keys(S.off || {}).length &&
   !(S.exam && S.exam.length) &&
   !Object.keys(S.swap || {}).length &&
   !Object.keys(S.ovr || {}).length &&
-  !Object.keys(S.att || {}).length &&
   !Object.keys(S.cfg || {}).length &&
   gDefaultPeriods() &&
   gDefaultTerms();
@@ -121,7 +119,7 @@ async function gRemote() {
     if (!r2.ok) throw new Error("Gistの本文を取れませんでした（HTTP " + r2.status + "）");
     d = JSON.parse(await r2.text());
   } else d = JSON.parse(f.content);
-  if (!isObj(d) || !(Array.isArray(d.tasks) || Array.isArray(d.events) || Array.isArray(d.terms) || Array.isArray(d.schedules)))
+  if (!isObj(d) || !(Array.isArray(d.events) || Array.isArray(d.terms) || Array.isArray(d.schedules)))
     throw new Error("Gistの yoteicho.json が予定帳のデータではありません");
   if ((+d.v || 0) > DATA_V)
     throw new Error("新しい形式のデータ（v" + d.v + "）のためこの版では扱えません。ページを再読み込みしてください");
@@ -246,12 +244,6 @@ async function gPull(auto, ignoreSel) {
     }
     S = norm(d);
     store.futureLock = !!S.futureV;
-    const mig = !!S.migrated;
-    delete S.migrated;
-    if (mig) {
-      S.updatedAt = Math.max(Date.now(), remAt + 1);
-      gDirty = true;
-    }
     localSave();
     const upd = { base: +d.updatedAt || 0, baseSrv: srvAt };
     if (!auto && g.auto === undefined) {
@@ -260,11 +252,9 @@ async function gPull(auto, ignoreSel) {
     }
     gset(upd);
     render();
-    const hadMigNote = !!migNote;
-    showMigNote();
     gst("取り込みました（" + nowHM() + "）", true);
     if (!auto) toast("Gistから取り込みました", !!store.undoBuf);
-    else if (!firstEmpty && !hadMigNote) toast("Gistから最新のデータを取り込みました", !!store.undoBuf);
+    else if (!firstEmpty) toast("Gistから最新のデータを取り込みました", !!store.undoBuf);
   } catch (e) {
     gst("取り込めませんでした：" + e.message, true, true);
   } finally {

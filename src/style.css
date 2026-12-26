@@ -94,7 +94,6 @@ body[data-view="today"] .date {
   display: none;
 }
 body[data-view="prefs"] .nowbar,
-body[data-view="tasks"] .nowbar,
 body[data-view="calendar"] .nowbar,
 body[data-view="list"] .nowbar {
   display: none;

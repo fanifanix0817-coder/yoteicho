@@ -81,7 +81,6 @@ $("#undo").onclick = () => {
     lookKey = "";
   }
   S = norm(JSON.parse(b));
-  delete S.migrated;
   store.futureLock = !!S.futureV;
   save();
   if (dlg.cur && dlg.cur.view) openMd(dlg.cur.kind, dlg.cur.id, null, { ds: dlg.cur.ds });

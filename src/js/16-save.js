@@ -194,11 +194,6 @@ function saveClassForm(id) {
     tm.classes[ck] = { name: n, room: mdVal("f-room"), teacher: mdVal("f-teacher"), memo: mdVal("f-memo"), color: col };
     if (pick || (!md.dataset.picked && same.some((c) => c.pick))) tm.classes[ck].pick = true;
   } else delete tm.classes[ck];
-  /* 旧名の授業がどこにも残っていなければ、課題の「科目」も新しい名前に直す（データ互換維持） */
-  if (dlg.cur.cls && n && n !== dlg.cur.cls && !sameCls(dlg.cur.cls).length)
-    S.tasks.forEach((t) => {
-      if (t.course === dlg.cur.cls) t.course = n;
-    });
   /* 授業を消したら、その升目の日ごとの変更（休講・教室）も消す */
   if (!n) pruneOvr();
   if (dlg.cur.okd) {

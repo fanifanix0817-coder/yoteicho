@@ -27,9 +27,7 @@ $("#js-cp").onclick = async () => {
 function mergeImportedData(n) {
   snap();
   const hasEv = new Set(S.events.map((e) => e.id));
-  const hasTk = new Set(S.tasks.map((t) => t.id));
   let addEv = 0;
-  let addTk = 0;
   let addTm = 0;
   let addSc = 0;
   let skip = 0;
@@ -41,18 +39,8 @@ function mergeImportedData(n) {
       addEv++;
     } else skip++;
   });
-  n.tasks.forEach((t) => {
-    if (!hasTk.has(t.id)) {
-      S.tasks.push(t);
-      hasTk.add(t.id);
-      addTk++;
-    } else skip++;
-  });
   Object.keys(n.ovr).forEach((k) => {
     if (!hasOwn(S.ovr, k)) S.ovr[k] = n.ovr[k];
-  });
-  Object.keys(n.att).forEach((k) => {
-    if (!hasOwn(S.att, k)) S.att[k] = n.att[k];
   });
   /* クオーターは同じIDがなければ加える。既存の空クオーターと同じID（例: 初期の t1）なら取り込む側で置き換える */
   const byId = new Map(S.terms.map((t) => [t.id, t]));
@@ -110,7 +98,6 @@ function mergeImportedData(n) {
 
   const added = [
     addEv ? "予定 " + addEv + "件" : "",
-    addTk ? "課題 " + addTk + "件" : "",
     addTm ? "クオーター " + addTm + "件" : "",
     addSc ? "タイムスケジュール " + addSc + "件" : "",
   ].filter(Boolean);
@@ -132,7 +119,7 @@ function importJSON(text) {
   if (
     !j ||
     typeof j !== "object" ||
-    !(Array.isArray(j.tasks) || Array.isArray(j.events) || Array.isArray(j.terms) || Array.isArray(j.schedules))
+    !(Array.isArray(j.events) || Array.isArray(j.terms) || Array.isArray(j.schedules))
   ) {
     toast("予定帳のデータではないようです", false);
     return;
@@ -142,22 +129,17 @@ function importJSON(text) {
     return;
   }
   const n = norm(j);
-  delete n.migrated;
   ask(
     "データを読み込みますか？",
     "読み込むデータ：予定 " +
       n.events.length +
-      "件・課題 " +
-      n.tasks.length +
       "件・クオーター " +
       n.terms.length +
       "件" +
       (n.schedules.length ? "・イベント " + n.schedules.length + "件" : "") +
       "。今のデータ（予定 " +
       S.events.length +
-      "件・課題 " +
-      S.tasks.length +
-      "件）を置き換えるか、足し合わせるかを選んでください。足し合わせると、予定・課題・クオーター・タイムスケジュール・休業日・試験期間・振替・休講などのうち、今のデータにないものだけを加えます。",
+      "件）を置き換えるか、足し合わせるかを選んでください。足し合わせると、予定・クオーター・タイムスケジュール・休業日・試験期間・振替・休講などのうち、今のデータにないものだけを加えます。",
     "置き換える",
     () => {
       snap();
@@ -212,9 +194,9 @@ function rSnaps() {
     ? html`${a.map((x, i) => {
         const t = new Date(x.t),
           dd = x.data || {};
-        return html`<li><span>${jd(x.d)} ${pad(t.getHours())}:${pad(t.getMinutes())} 時点・予定 ${(dd.events || []).length}件・課題 ${
-          (dd.tasks || []).length
-        }件${(dd.schedules || []).length ? "・イベント " + dd.schedules.length + "件" : ""}</span><button type="button" data-snap="${i}">この時点に戻す</button></li>`;
+        return html`<li><span>${jd(x.d)} ${pad(t.getHours())}:${pad(t.getMinutes())} 時点・予定 ${(dd.events || []).length}件${
+          (dd.schedules || []).length ? "・イベント " + dd.schedules.length + "件" : ""
+        }</span><button type="button" data-snap="${i}">この時点に戻す</button></li>`;
       })}`
     : html`<li class="meta">まだありません（毎日最初に開いたときに作ります）</li>`;
 }
@@ -231,7 +213,6 @@ $("#snaps").addEventListener("click", (e) => {
     () => {
       snap();
       S = norm(x.data);
-      delete S.migrated;
       view.ttSel = null;
       save();
       toast(jd(x.d) + "の時点に戻しました", true);
@@ -246,38 +227,25 @@ $("#cl-go").onclick = () => {
   const d = $("#cl-d").value;
   if (!reD.test(d)) return;
   const oe = (e) => (e.repeat ? e.until && e.until < d : evEnd(e) < d),
-    ot = (t) => t.done && t.due < d,
     /* 日ごとの変更（休講・教室）は、その日が過ぎたもの */
     oo = (k) => k.split("|")[0] < d,
     ne = S.events.filter(oe).length,
-    nt = S.tasks.filter(ot).length,
-    no = Object.keys(S.ovr).filter(oo).length,
-    na = orphanAtt().length;
-  if (!ne && !nt && !no && !na) {
+    no = Object.keys(S.ovr).filter(oo).length;
+  if (!ne && !no) {
     toast(jd(d) + "より前に終わったものはありません", false);
     return;
   }
   ask(
     "古いデータを削除しますか？",
-    jd(d) +
-      "より前に終わった予定 " +
-      ne +
-      "件と、完了済みの課題 " +
-      nt +
-      "件、過ぎた日の休講・教室の変更 " +
-      no +
-      "件を削除します。" +
-      (na ? "時間割にもうない科目の出欠の記録 " + na + "件も消します。" : ""),
+    jd(d) + "より前に終わった予定 " + ne + "件と、過ぎた日の休講・教室の変更 " + no + "件を削除します。",
     "削除する",
     () => {
       snap();
       S.events = S.events.filter((e) => !oe(e));
-      S.tasks = S.tasks.filter((t) => !ot(t));
       for (const k in S.ovr) if (oo(k)) delete S.ovr[k];
       pruneOvr();
-      orphanAtt().forEach((k) => delete S.att[k]);
       save();
-      toast("予定" + ne + "件・課題" + nt + "件などを削除しました", true);
+      toast("予定" + ne + "件・休講/教室変更" + no + "件を削除しました", true);
     },
     null,
     { danger: true },
