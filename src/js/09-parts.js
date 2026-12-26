@@ -79,7 +79,7 @@ function agendaHTML(ds, opt) {
       past = isT && x.s && !x.allday && endOf(x.s, x.e) <= n && !cur;
     return html`<li tabindex="0" class="${(cur ? "now" : past ? "past" : "") + (x.cancelled ? " cx" : "")}" data-k="${x.kind}" data-id="${x.id || x.key}" data-ds="${ds}"><div class="t">${timeCell(x)}</div><div><div class="ti">${
       cur ? html`<span class="live">${x.rng ? "進行中" : "進行中・終了まで" + dur(leftEndM(x))}</span>` : ""
-    }${tagOf(x)}${x.warn ? html`<span class="tag due">欠席 ${x.warn}</span>` : ""}${x.title}</div>${
+    }${tagOf(x)}${x.title}</div>${
       x.meta ? html`<div class="meta">${lk(x.meta)}</div>` : ""
     }</div></li>`;
   })}${ndRow}`;

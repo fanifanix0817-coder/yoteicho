@@ -4,8 +4,6 @@ const showOv = () => {
   $("#ov").classList.add("on");
   inertAround($("#ov"), true);
 };
-const attRow = (k, l, n) =>
-  html`<div class="atr"><span>${l}</span><button type="button" data-att="${k}" data-d="-1" aria-label="${l}を1回減らす">−</button><b id="att-${k}">${n || 0}</b><span>回</span><button type="button" data-att="${k}" data-d="1" aria-label="${l}を1回増やす">＋</button></div>`;
 const SHIFT = html`<button type="button" data-shift="1">＋1日</button><button type="button" data-shift="7">＋7日</button>`;
 const DUP = html`<button type="button" id="f-dup">1週間後に複製</button>`;
 /* 予定の入力欄 */
@@ -71,9 +69,6 @@ function captureMd() {
     fields: dlg.cur.view ? null : fields,
     col: md.dataset.col || "",
     picked: md.dataset.picked || "",
-    attDirty: md.dataset.attDirty || "",
-    attA: !dlg.cur.view && $("#att-a") ? $("#att-a").textContent : null,
-    attL: !dlg.cur.view && $("#att-l") ? $("#att-l").textContent : null,
   };
 }
 function restoreMd(st) {
@@ -93,9 +88,6 @@ function restoreMd(st) {
   });
   md.dataset.col = st.col || "";
   md.dataset.picked = st.picked || "";
-  md.dataset.attDirty = st.attDirty || "";
-  if (st.attA != null && $("#att-a")) $("#att-a").textContent = st.attA;
-  if (st.attL != null && $("#att-l")) $("#att-l").textContent = st.attL;
   $$("#md [data-col]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.col === (st.col || ""))));
   const rep = $("#f-rep");
   if (rep) {
@@ -182,17 +174,12 @@ function openViewMd(kind, id, ctx) {
     const okd = !!(cd && cd.term === tm0 && cd.k === d);
     const ov = okd ? S.ovr[ovk(ctx.ds, ck0)] || {} : {};
     const ovText = [ov.cancel ? "休講" : "", ov.room ? "教室 " + ov.room : ""].filter(Boolean).join("・");
-    const at = ex.name && hasOwn(S.att, ex.name) ? S.att[ex.name] : {};
     dlg.cur = { kind, id, ds: ctx.ds || "", view: true, cls: ex.name || "" };
     md.innerHTML = html`<h3 id="md-h" class="dvh"><i class="dot" style="--c:${ex.color || "#888"}"></i><span>${ex.name}</span></h3><dl class="dv"><div><dt>時限</dt><dd class="dvt">${tm0.name}・${DJ[DAYS.indexOf(d)]}曜 ${p}限${per ? "（" + per.s + "〜" + per.e + "）" : ""}</dd></div>${
       ovText ? html`<div><dt>${jd(ctx.ds)}</dt><dd>${ovText}</dd></div>` : ""
     }${ex.room ? html`<div><dt>教室</dt><dd>${ex.room}</dd></div>` : ""}${
       ex.teacher ? html`<div><dt>担当</dt><dd>${ex.teacher}</dd></div>` : ""
-    }${ex.memo ? html`<div><dt>メモ</dt><dd class="dvn">${lk(ex.memo)}</dd></div>` : ""}</dl>${
-      ex.name
-        ? html`<div class="ext"><h4>出欠の記録</h4><p class="dvt">欠席 ${at.a || 0}回・遅刻 ${at.l || 0}回${at.max ? "（上限 " + at.max + "回）" : ""}</p></div>`
-        : ""
-    }<div class="acts"><span class="sp"></span><button type="button" class="ghost" id="f-x">閉じる</button>${editBtn}</div>`;
+    }${ex.memo ? html`<div><dt>メモ</dt><dd class="dvn">${lk(ex.memo)}</dd></div>` : ""}</dl><div class="acts"><span class="sp"></span><button type="button" class="ghost" id="f-x">閉じる</button>${editBtn}</div>`;
     return true;
   }
   return false;
@@ -269,19 +256,7 @@ function openMd(kind, id, preset, ctx) {
         }> 休講</label><label for="f-oroom">教室</label><input id="f-oroom" value="${ov.room}" placeholder="${o.room || ""}"></div>`,
       );
     }
-    if (ex && ex.name) {
-      dlg.cur.cls = ex.name;
-      const at = hasOwn(S.att, ex.name) ? S.att[ex.name] : {};
-      h.push(
-        html`<div class="ext"><h4>出欠の記録</h4><div class="att">${attRow("a", "欠席", at.a)}${attRow(
-          "l",
-          "遅刻",
-          at.l,
-        )}</div><label for="f-amax">欠席の上限</label><input id="f-amax" type="number" min="0" max="99" inputmode="numeric" placeholder="回数（空欄で警告なし）" value="${
-          at.max || ""
-        }"><p class="hint">上限の1回手前から、今日の予定に警告を出します。</p></div>`,
-      );
-    }
+    if (ex && ex.name) dlg.cur.cls = ex.name;
   }
   if (kind === "sched-event") {
     const ex = id ? (S.schedules || []).find((x) => x.id === id) : null;
@@ -354,7 +329,6 @@ function openMd(kind, id, preset, ctx) {
   md.innerHTML = html`${h}`;
   md.dataset.col = o.color || "";
   md.dataset.picked = "";
-  md.dataset.attDirty = "";
   if (kind === "event") $("#f-rep").value = o.repeat || "";
   showOv();
   setTimeout(() => $("#f-title")?.focus(), 30);

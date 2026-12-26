@@ -185,21 +185,18 @@ setTimeout(async () => {
     const t0 = T.S.terms[0], ds = t0.start;
     t0.classes["wed-1"] = { name: "物理", color: "#ff3b30" };
     t0.classes["thu-1"] = { name: "物理", color: "#ff3b30" };
-    T.S.att["物理"] = { a: 2, l: 1, max: 5 };
     T.S.ovr[ds + "|wed-1"] = { cancel: true };
     T.S.ovr[ds + "|tue-6"] = { cancel: true };
     eq("不要ovr掃除", T.pruneOvr(), 1);
     T.openMd("class", t0.id + "|wed-1", null, { edit: true });
     doc.querySelector("#f-title").value = "物理演習";
     doc.querySelector("#md").dispatchEvent(new dom.window.Event("submit", { cancelable: true }));
-    T.S.att["物理演習"].a = 4;
-    eq("同名科目の一部改名で出欠オブジェクトを共有しない", [T.S.att["物理"].a, T.S.att["物理演習"].a], [2, 4]);
+    const renamed = t0.classes["wed-1"].name === "物理演習" && t0.classes["thu-1"].name === "物理";
+    eq("同名科目の一部改名で別科目を壊さない", renamed, true);
     T.openMd("class", t0.id + "|wed-1", null, { edit: true });
     T.del();
     eq("授業削除でovrも掃除される", Object.keys(T.S.ovr).includes(ds + "|wed-1"), false);
     delete t0.classes["thu-1"];
-    delete T.S.att["物理"];
-    delete T.S.att["物理演習"];
 
     // 既存タスクデータは norm() で壊れず保持される
     const savedT = T.S.tasks;
@@ -931,7 +928,7 @@ setTimeout(async () => {
       return stayedOpenOnImeEsc && nbAll3.includes("今日") && !nbAll3.includes("進行中");
     }
 
-    // 11-3. 授業編集モーダルの出欠キャンセル保護・保存Undo・上限空欄削除・授業ありQ削除確認・当日教室変更の時間割反映
+    // 11-3. 授業詳細に出欠UIがない・当日教室変更の時間割反映・授業ありQ削除確認
     T.S = T.norm({
       v: T.DATA_V,
       terms: [
@@ -944,23 +941,15 @@ setTimeout(async () => {
         },
         { id: "t2", name: "空Q", start: "2027-01-01", end: "2027-03-31", classes: {} },
       ],
-      att: { 線形代数: { a: 1, l: 0, max: 4 } },
       ovr: { "2026-12-02|wed-2": { room: "305" } },
     });
+    T.openMd("class", "t1|wed-2");
+    const noAttInView = !doc.querySelector("#md").textContent.includes("出欠の記録");
+    T.closeMd(true);
     T.S.cfg = Object.assign({}, T.S.cfg, { editMode: true });
     T.openMd("class", "t1|wed-2", null, { edit: true });
-    doc.querySelector('#md [data-att="a"][data-d="1"]').click();
-    doc.querySelector("#f-x").click();
-    const attAfterCancel = T.S.att["線形代数"].a;
-    T.S.cfg = Object.assign({}, T.S.cfg, { editMode: true });
-    T.openMd("class", "t1|wed-2", null, { edit: true });
-    doc.querySelector('#md [data-att="a"][data-d="1"]').click();
-    doc.querySelector("#f-amax").value = "";
-    doc.querySelector("#f-amax").dispatchEvent(new dom.window.Event("input", { bubbles: true }));
-    doc.querySelector("#md").dispatchEvent(new dom.window.Event("submit", { cancelable: true }));
-    const attAfterSave = [T.S.att["線形代数"].a, "max" in T.S.att["線形代数"]];
-    doc.querySelector("#undo").click();
-    const attAfterUndo = [T.S.att["線形代数"].a, T.S.att["線形代数"].max];
+    const noAttInEdit = !doc.querySelector("#md").textContent.includes("出欠の記録") && !doc.querySelector("#f-amax");
+    T.closeMd(true);
     dom.window.location.hash = "#timetable";
     T.view.ttEdit = true;
     T.route();
@@ -971,14 +960,13 @@ setTimeout(async () => {
     doc.querySelector('#terms [data-tid="t2"] [data-tdel]').click();
     const deletedEmptyTerm = !T.dlg.cur && T.S.terms.length === 1;
     T.view.ttEdit = false;
-    eq("出欠キャンセル保護とUndo・上限削除・当日教室の時間割表示・授業ありQ削除確認", [
-      attAfterCancel,
-      attAfterSave,
-      attAfterUndo,
+    eq("出欠UI削除・当日教室の時間割表示・授業ありQ削除確認", [
+      noAttInView,
+      noAttInEdit,
       ttTodayRoom,
       askedNonEmptyTerm,
       deletedEmptyTerm,
-    ], [1, [2, false], [1, 4], "305", true, true]);
+    ], [true, true, "305", true, true]);
 
     // 11-4. normとJSONマージの整合性（空授業/0限/pick偽除外・スケジュール逆転時刻除外と期間自動拡張）・検索の授業優先・GistのupdatedAtなし再pull・設定初期化Undo・透明背景の明暗判定
     const nFix = T.norm({

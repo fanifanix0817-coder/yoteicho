@@ -33,8 +33,6 @@ function itemsOn(ds, ix) {
         c = cd.term.classes[ck];
       if (!c || !c.name) return;
       const ov = S.ovr[ovk(ds, ck)] || {};
-      const at = hasOwn(S.att, c.name) ? S.att[c.name] : null,
-        warn = at && at.max > 0 && (at.a || 0) >= at.max - 1 ? (at.a || 0) + "/" + at.max : "";
       out.push({
         kind: "class",
         s: p.s,
@@ -51,7 +49,6 @@ function itemsOn(ds, ix) {
         c: c.color,
         key: cd.term.id + "|" + ck,
         cancelled: !!ov.cancel,
-        warn,
       });
     });
   (ix ? ix.events(ds) : S.events.filter((e) => evOn(e, ds))).forEach((e) => {

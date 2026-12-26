@@ -1,19 +1,10 @@
-/* 編集ダイアログの操作（色・出欠・日付送り・複製）と保存 */
+/* 編集ダイアログの操作（色・日付送り・複製）と保存 */
 $("#md").addEventListener("click", (e) => {
   const c = e.target.closest("[data-col]");
   if (c) {
     $("#md").dataset.col = c.dataset.col;
     $("#md").dataset.picked = "1";
     $$("[data-col]").forEach((b) => b.setAttribute("aria-pressed", String(b === c)));
-  }
-  const a = e.target.closest("[data-att]");
-  if (a && dlg.cur && dlg.cur.kind === "class") {
-    const el = $("#att-" + a.dataset.att);
-    if (el) {
-      el.textContent = String(Math.max(0, (+el.textContent || 0) + +a.dataset.d));
-      $("#md").dataset.attDirty = "1";
-    }
-    return;
   }
   const cl = e.target.closest("[data-clr]");
   if (cl) {
@@ -103,7 +94,6 @@ $("#md").addEventListener("click", (e) => {
   }
 });
 $("#md").addEventListener("input", (e) => {
-  if (e.target && e.target.id === "f-amax") $("#md").dataset.attDirty = "1";
   if (e.target && e.target.getAttribute && e.target.getAttribute("aria-invalid"))
     e.target.removeAttribute("aria-invalid");
 });
@@ -204,22 +194,7 @@ function saveClassForm(id) {
     tm.classes[ck] = { name: n, room: mdVal("f-room"), teacher: mdVal("f-teacher"), memo: mdVal("f-memo"), color: col };
     if (pick || (!md.dataset.picked && same.some((c) => c.pick))) tm.classes[ck].pick = true;
   } else delete tm.classes[ck];
-  /* 科目名を変えたら、出欠の記録も新しい名前へ移す（同じ旧名の授業が残っていれば旧名の記録も残す） */
-  if (dlg.cur.cls && safeKey(n) && $("#f-amax")) {
-    const aVal = Math.max(0, parseInt($("#att-a")?.textContent || "0", 10) || 0);
-    const lVal = Math.max(0, parseInt($("#att-l")?.textContent || "0", 10) || 0);
-    const mx = parseInt(mdVal("f-amax"), 10);
-    const mv = mx > 0 ? mx : 0;
-    if (n === dlg.cur.cls || !hasOwn(S.att, n) || md.dataset.attDirty) {
-      if (aVal > 0 || lVal > 0 || mv > 0) {
-        const r = { a: aVal, l: lVal };
-        if (mv > 0) r.max = mv;
-        S.att[n] = r;
-      } else delete S.att[n];
-    }
-    if (n !== dlg.cur.cls && hasOwn(S.att, dlg.cur.cls) && !sameCls(dlg.cur.cls).length) delete S.att[dlg.cur.cls];
-  }
-  /* 旧名の授業がどこにも残っていなければ、課題の「科目」も新しい名前に直す（時間割の課題数・授業の課題一覧から外れないように） */
+  /* 旧名の授業がどこにも残っていなければ、課題の「科目」も新しい名前に直す（データ互換維持） */
   if (dlg.cur.cls && n && n !== dlg.cur.cls && !sameCls(dlg.cur.cls).length)
     S.tasks.forEach((t) => {
       if (t.course === dlg.cur.cls) t.course = n;

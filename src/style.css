@@ -727,11 +727,6 @@ body[data-mode="timetable"] #v-today .grid2 {
   color: var(--sub);
   vertical-align: 1px;
 }
-.tag.due {
-  background: var(--shu-bg);
-  color: var(--shu);
-  font-weight: 700;
-}
 .tag.cls {
   border-left: 2.5px solid var(--cv, var(--c, var(--ink)));
   color: var(--ink);
@@ -2369,29 +2364,6 @@ summary:hover {
   font-size: 0.78rem;
   color: var(--sub);
   letter-spacing: 0.04em;
-}
-.att {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 18px;
-}
-.atr {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 0.86rem;
-}
-.atr button {
-  width: 30px;
-  min-height: 30px;
-  padding: 0;
-  font-weight: 700;
-}
-.atr b {
-  min-width: 1.6em;
-  text-align: center;
-  font-size: 1.05rem;
-  font-variant-numeric: tabular-nums;
 }
 .cols {
   display: flex;
