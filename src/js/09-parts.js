@@ -1,4 +1,4 @@
-/* 画面の部品：日の注記、予定の行、小さな一覧、課題の行、大事な予定 */
+/* 画面の部品：日の注記、予定の行、小さな一覧 */
 function dayNote(ds, ex, examSet) {
   const cd = classDay(ds, ex, examSet),
     h = hol(ds),
