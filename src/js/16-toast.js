@@ -47,7 +47,6 @@ function del() {
     return;
   }
   snap();
-  if (kind === "task") S.tasks = S.tasks.filter((t) => t.id !== id);
   if (kind === "event") S.events = S.events.filter((x) => x.id !== id);
   if (kind === "class") {
     const tm = S.terms.find((t) => t.id === id.split("|")[0]);

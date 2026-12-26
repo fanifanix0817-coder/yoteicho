@@ -456,7 +456,6 @@ function save() {
   S.updatedAt = Math.max(Date.now(), (S.updatedAt || 0) + 1);
   localSave();
   render();
-  notifySoon();
   setSync(
     store.lsOk
       ? "この端末に保存済み"

@@ -12,6 +12,7 @@ document.addEventListener("click", (e) => {
   if (e.target.closest('a[href]:not([href^="#"])')) return;
   const n = e.target.closest("[data-new]");
   if (n) {
+    if (!isEditOn()) return;
     openMd(n.dataset.new, null, n.dataset.ds || null, { course: n.dataset.course, push: !!n.closest("#md") });
     return;
   }
@@ -34,7 +35,8 @@ document.addEventListener("click", (e) => {
   }
   const c = e.target.closest("[data-cell]");
   if (c) {
-    openMd("class", c.dataset.cell, null, { ds: c.dataset.ds, edit: c.dataset.edit === "1" });
+    const ed = isEditOn() && c.dataset.edit === "1";
+    openMd("class", c.dataset.cell, null, { ds: c.dataset.ds, edit: ed });
     return;
   }
   const d = e.target.closest("[data-day]");
@@ -45,28 +47,6 @@ document.addEventListener("click", (e) => {
     if (x.getMonth() !== view.cm.getMonth() || x.getFullYear() !== view.cm.getFullYear())
       view.cm = new Date(x.getFullYear(), x.getMonth(), 1);
     keepFocus(rCal);
-    return;
-  }
-  if (e.target.id === "clr") {
-    snap();
-    S.tasks = S.tasks.filter((t) => !t.done);
-    save();
-    toast("完了済みを削除しました", true);
-    return;
-  }
-  if (e.target.closest(".chk-w,[data-chk],[data-lchk]")) return;
-  const sb = e.target.closest("[data-st]");
-  if (sb) {
-    const x = S.tasks.find((t) => t.id === sb.dataset.st);
-    if (x) {
-      x.status = x.status === "doing" ? "" : "doing";
-      if (sb.closest("#md")) {
-        sb.textContent = x.status === "doing" ? "作業中" : "未着手";
-        sb.setAttribute("aria-pressed", String(x.status === "doing"));
-      }
-      save();
-      toast("「" + x.title + "」を" + (x.status ? "作業中" : "未着手") + "にしました", false);
-    }
     return;
   }
   const it = e.target.closest("[data-k]");
@@ -109,13 +89,9 @@ addEventListener("keydown", (e) => {
     return;
   }
   if (e.key === "e") {
+    if (!isEditOn()) return;
     e.preventDefault();
     openMd(isSchedMode() ? "sched-item" : "event", null);
-    return;
-  }
-  if (e.key === "t" && !isSchedMode()) {
-    e.preventDefault();
-    openMd("task", null);
     return;
   }
   if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
@@ -151,21 +127,6 @@ $("#agt").onclick = () => {
 };
 document.addEventListener("change", (e) => {
   const t = e.target;
-  if (t.matches("[data-chk]")) {
-    const x = S.tasks.find((a) => a.id === t.dataset.chk);
-    if (x) {
-      snap();
-      x.done = t.checked;
-      const li = t.closest("#md li");
-      if (li) {
-        const wasF = document.activeElement === t;
-        li.outerHTML = String(taskRow(x));
-        if (wasF) $('#md [data-chk="' + CSS.escape(x.id) + '"]')?.focus();
-      }
-      save();
-      toast(x.done ? "「" + x.title + "」を完了にしました" : "未完了に戻しました", true);
-    }
-  }
   if (t instanceof HTMLInputElement && t.matches("[data-ps],[data-pe]")) {
     const i = +(t.dataset.ps ?? t.dataset.pe),
       p = S.periods[i],

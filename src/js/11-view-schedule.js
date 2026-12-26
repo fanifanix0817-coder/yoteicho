@@ -203,7 +203,9 @@ function rTodaySched(t) {
   if (!sc) {
     bar.hidden = true;
     bar.innerHTML = "";
-    vt.innerHTML = html`<div class="empty-act"><span>タイムスケジュール（イベント）がまだありません。</span><button type="button" class="pri" data-new="sched-event">＋イベントを作成</button></div>`;
+    vt.innerHTML = html`<div class="empty-act"><span>タイムスケジュール（イベント）がまだありません。</span>${
+      isEditOn() ? html`<button type="button" class="pri" data-new="sched-event">＋イベントを作成</button>` : ""
+    }</div>`;
     side.innerHTML = html`<h2>イベント日程</h2><p class="empty">イベントを作成すると、日程ごとの概要がここに表示されます。</p>`;
     return;
   }
@@ -222,7 +224,7 @@ function rTodaySched(t) {
       inEv ? jd(t) + " の項目はまだありません。" : "この日は「" + sc.name + "」の期間外です。"
     }</span><span class="empty-btns">${
       !inEv ? html`<button type="button" class="pri" data-jump="${sc.start}">1日目（${jd(sc.start)}）を見る</button>` : ""
-    }<button type="button" data-new="sched-item" data-ds="${t}">＋この日に項目を追加</button></span></div>`;
+    }${isEditOn() ? html`<button type="button" data-new="sched-item" data-ds="${t}">＋この日に項目を追加</button>` : ""}</span></div>`;
   } else {
     vt.innerHTML = vtimelineHTML([t], sc, { mode: "day", editable: false, showAdd: false });
   }
@@ -261,13 +263,15 @@ function rWeekSched(w0, ds7) {
   $("#wnote").innerHTML = "";
   if (!sc) {
     jb.hidden = true;
-    box.innerHTML = html`<div class="empty-act"><span>タイムスケジュール（イベント）がまだありません。</span><button type="button" class="pri" data-new="sched-event">＋イベントを作成</button></div>`;
+    box.innerHTML = html`<div class="empty-act"><span>タイムスケジュール（イベント）がまだありません。</span>${
+      isEditOn() ? html`<button type="button" class="pri" data-new="sched-event">＋イベントを作成</button>` : ""
+    }</div>`;
     return;
   }
   const inWeek = ds7.some((d) => d >= sc.start && d <= sc.end);
   jb.hidden = inWeek;
   jb.textContent = "「" + sc.name + "」の週へ";
-  box.innerHTML = vtimelineHTML(ds7, sc, { mode: "week", editable: false, showAdd: true });
+  box.innerHTML = vtimelineHTML(ds7, sc, { mode: "week", editable: false, showAdd: isEditOn() });
 }
 /* タイムスケジュール画面（イベント全日程のバーチカル表示＋編集モード） */
 function syncScEditBtn() {
@@ -275,16 +279,20 @@ function syncScEditBtn() {
     p = $("#sc-edit-panel"),
     ab = $("#sc-add-item"),
     eb = $("#sc-ev-edit"),
-    has = !!(S.schedules && S.schedules.length);
+    nb = $("#sc-new-ev"),
+    has = !!(S.schedules && S.schedules.length),
+    canEd = isEditOn(),
+    ed = canEd && view.scEdit;
+  if (nb) nb.hidden = !canEd;
   if (b) {
-    b.hidden = !has;
-    b.textContent = view.scEdit ? "編集を終了" : "編集";
-    b.setAttribute("aria-pressed", String(view.scEdit));
-    b.classList.toggle("pri", view.scEdit);
+    b.hidden = !canEd || !has;
+    b.textContent = ed ? "編集を終了" : "編集";
+    b.setAttribute("aria-pressed", String(ed));
+    b.classList.toggle("pri", ed);
   }
-  if (ab) ab.hidden = !has;
-  if (eb) eb.hidden = !has;
-  if (p) p.hidden = !view.scEdit || !has;
+  if (ab) ab.hidden = !canEd || !has;
+  if (eb) eb.hidden = !canEd || !has;
+  if (p) p.hidden = !ed || !has;
 }
 function rSchedList(force) {
   const box = $("#sc-list");
@@ -303,13 +311,17 @@ function rSched() {
   )}`;
   if (!sc) {
     $("#sc-r").textContent = "合宿・旅行・学園祭など、数日間の特別イベント用タイムスケジュールを作成できます。";
-    $("#sc-body").innerHTML = html`<div class="empty-act"><span>タイムスケジュール（イベント）がまだありません。</span><button type="button" class="pri" data-new="sched-event">＋イベントを作成</button></div>`;
+    $("#sc-body").innerHTML = html`<div class="empty-act"><span>タイムスケジュール（イベント）がまだありません。</span>${
+      isEditOn() ? html`<button type="button" class="pri" data-new="sched-event">＋イベントを作成</button>` : ""
+    }</div>`;
     rSchedList();
     return;
   }
   const days = schedDays(sc),
     td = today(),
-    live = sc.start <= td && td <= sc.end;
+    live = sc.start <= td && td <= sc.end,
+    canEd = isEditOn(),
+    ed = canEd && view.scEdit;
   $("#sc-r").textContent =
     jd(sc.start) +
     (sc.end !== sc.start ? " 〜 " + jd(sc.end) : "") +
@@ -319,28 +331,35 @@ function rSched() {
     sc.items.length +
     "件" +
     (live ? "（開催中）" : "") +
-    (view.scEdit ? "　※時間帯を押すと項目を追加できます" : "");
+    (ed ? "　※時間帯を押すと項目を追加できます" : "");
   $("#sc-body").innerHTML = html`${vtimelineHTML(days, sc, {
     mode: "event",
-    editable: view.scEdit,
-    showAdd: true,
+    editable: ed,
+    showAdd: canEd,
   })}${
-    !view.scEdit && !sc.items.length
-      ? html`<div class="empty-act"><span>まだ項目がありません。</span><span class="empty-btns"><button type="button" class="pri" data-new="sched-item" data-ds="${sc.start}">＋項目を追加</button><button type="button" id="sc-go-edit">時間帯から追加する</button></span></div>`
+    !ed && !sc.items.length
+      ? html`<div class="empty-act"><span>まだ項目がありません。</span>${
+          canEd
+            ? html`<span class="empty-btns"><button type="button" class="pri" data-new="sched-item" data-ds="${sc.start}">＋項目を追加</button><button type="button" id="sc-go-edit">時間帯から追加する</button></span>`
+            : ""
+        }</div>`
       : ""
   }`;
   rSchedList();
 }
 /* タイムスケジュール画面の操作 */
 $("#sc-edit").addEventListener("click", () => {
+  if (!isEditOn()) return;
   view.scEdit = !view.scEdit;
   keepFocus(rSched);
 });
 $("#sc-ev-edit").addEventListener("click", () => {
+  if (!isEditOn()) return;
   const sc = curSched();
   if (sc) openMd("sched-event", sc.id, null, { edit: true });
 });
 $("#sc-body").addEventListener("click", (e) => {
+  if (!isEditOn()) return;
   if (e.target.id === "sc-go-edit") {
     view.scEdit = true;
     keepFocus(rSched);

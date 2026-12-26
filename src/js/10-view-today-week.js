@@ -20,10 +20,9 @@ function rToday() {
   $("#agt").hidden = !view.agOff;
   $("#ag").hidden = scMode;
   $("#ag-vt").hidden = !scMode;
-  $("#today-side-tt").hidden = scMode;
   $("#today-side-sc").hidden = !scMode;
-  $$("#v-today .sc-only").forEach((b) => (b.hidden = !scMode || !curSched()));
-  $("#ag-bar").hidden = !scMode || !curSched();
+  $$("#v-today .sc-only").forEach((b) => (b.hidden = !scMode || !isEditOn() || !curSched()));
+  $("#ag-bar").hidden = !scMode || !isEditOn() || !curSched();
   if (scMode) {
     rTodaySched(t);
     return;
@@ -31,22 +30,6 @@ function rToday() {
   $("#ag-sc-bar").hidden = true;
   const ix = dayIndex();
   $("#ag").innerHTML = agendaHTML(t, { gaps: true, ix });
-  rImp();
-  const sd = +cf("soonDays") || 14,
-    s = S.tasks.filter((x) => !x.done && daysLeft(x.due) <= sd).sort(byDue);
-  $("#soon-wrap").classList.toggle("is-empty", !s.length);
-  $("#soon-t").textContent = s.length ? "迫っている締切（" + s.length + "）" : "迫っている締切";
-  $("#soon").innerHTML = s.length
-    ? html`${s.map(taskRow)}`
-    : html`<li class="meta note">${sd}日以内の締切はありません。</li>`;
-  const tmOn = !!cf("tmr");
-  $("#tm-wrap").hidden = !tmOn;
-  if (!tmOn) return;
-  const tm = addD(t, 1),
-    nt = dayNote(tm, ix.ex, ix.exam);
-  $("#tm-t").textContent = (view.agOff ? "次の日 " : "明日 ") + jd(tm);
-  $("#tm-n").innerHTML = nt ? html`<p class="dnote">${nt}</p>` : "";
-  $("#tm").innerHTML = miniHTML(tm, ix);
 }
 /* 週の始まり（設定。0=日曜、1=月曜）。週画面・カレンダーで共通 */
 const wsDay = () => +cf("wstart") || 0;

@@ -1,9 +1,9 @@
-/* 全体検索（予定・課題・授業・教室・担当・メモ・タイムスケジュール）、キーボード操作の一覧、時間割の編集モード切替 */
+/* 全体検索（予定・授業・教室・担当・メモ・タイムスケジュール）、キーボード操作の一覧、時間割の編集モード切替 */
 function openSearch() {
   if (!dlg.cur) dlg.lastF = document.activeElement;
   document.body.classList.add("mdopen");
   dlg.cur = { kind: "search" };
-  const ph = isSchedMode() ? "タイムスケジュールの内容・場所・メモ" : "予定・課題・授業・教室・担当・メモ";
+  const ph = isSchedMode() ? "タイムスケジュールの内容・場所・メモ" : "予定・授業・教室・担当・メモ";
   $("#md").innerHTML = html`<h3 id="md-h">検索</h3><input id="sq" type="search" placeholder="${ph}" aria-label="検索する言葉" autocomplete="off"><ul class="sr" id="sr"></ul><div class="acts"><span class="sp"></span><button type="button" class="ghost" id="f-x">閉じる</button></div>`;
   showOv();
   setTimeout(() => $("#sq").focus(), 30);
@@ -15,7 +15,7 @@ function srch() {
   if (!box) return;
   if (!q) {
     box.innerHTML = html`<li class="meta note">${
-      isSchedMode() ? "タイムスケジュールの項目を検索できます。" : "予定・課題・時間割をまとめて検索できます。"
+      isSchedMode() ? "タイムスケジュールの項目を検索できます。" : "予定・時間割をまとめて検索できます。"
     }</li>`;
     return;
   }
@@ -49,16 +49,6 @@ function srch() {
       : html`<li class="meta note">見つかりませんでした。</li>`;
     return;
   }
-  S.tasks.forEach((t) => {
-    if (hit(t.title, t.course, t.note))
-      out.push({
-        k: "task",
-        id: t.id,
-        d: t.due,
-        h: html`<span class="tag due">課題</span>${t.title}`,
-        m: jd(t.due) + " " + (t.time || "") + (t.course ? "・" + t.course : "") + (t.done ? "・完了" : ""),
-      });
-  });
   S.events.forEach((e) => {
     if (hit(e.title, e.note))
       out.push({
@@ -120,7 +110,7 @@ function keyHelp() {
   dlg.cur = { kind: "info" };
   const K = isSchedMode()
     ? [
-        ["e", "項目を追加"],
+        ...(isEditOn() ? [["e", "項目を追加"]] : []),
         ["1〜4", "画面を切り替え"],
         ["← →", "前後の日・週へ"],
         ["Ctrl+K", "検索"],
@@ -128,9 +118,8 @@ function keyHelp() {
         ["?", "この一覧"],
       ]
     : [
-        ["e", "予定を追加"],
-        ["t", "課題を追加"],
-        ["1〜5", "画面を切り替え"],
+        ...(isEditOn() ? [["e", "予定を追加"]] : []),
+        ["1〜4", "画面を切り替え"],
         ["← →", "前後の日・週・月へ"],
         ["Ctrl+K", "検索"],
         ["Esc", "閉じる"],
@@ -144,10 +133,12 @@ function keyHelp() {
 }
 $("#kbh").onclick = keyHelp;
 $("#tt-edit").addEventListener("click", () => {
+  if (!isEditOn()) return;
   view.ttEdit = !view.ttEdit;
   keepFocus(rTT);
 });
 $("#tt").addEventListener("click", (e) => {
+  if (!isEditOn()) return;
   if (e.target.id === "tt-go-edit") {
     view.ttEdit = true;
     keepFocus(rTT);

@@ -10,7 +10,6 @@ localLoad();
   showMigNote();
 }
 dailySnap();
-pruneNotified();
 {
   const st0 = cf("start"),
     st = st0 === "timetable" && isSchedMode() ? "schedule" : st0 === "schedule" && !isSchedMode() ? "timetable" : st0;
@@ -66,7 +65,6 @@ setTimeout(
   },
   60000 - (Date.now() % 60000) + 300,
 );
-initWebNote();
 {
   const g = gget();
   if (store.futureLock)
@@ -119,8 +117,8 @@ if (window.__YT === true)
     schedItemsOn,
     layoutDayBlocks,
     isSchedMode,
+    isEditOn,
     route,
-    rTasks,
     rList,
     agendaHTML,
     miniHTML,

@@ -8,7 +8,7 @@ function hdr() {
   $("#today").innerHTML = html`<b>${s}</b>`;
 }
 /* 描き直しでフォーカスが消えないよう、フォーカスのある要素の「印」（data-* と id）を覚えて、描き直した後に同じ印の要素へ戻す */
-const FATTR = ["id", "data-chk", "data-st", "data-lchk", "data-ldel", "data-f", "data-k", "data-id", "data-cell", "data-day", "data-term", "data-sc", "data-scitem", "data-jump", "data-slot", "data-new", "data-ds", "data-snap"];
+const FATTR = ["id", "data-ldel", "data-f", "data-k", "data-id", "data-cell", "data-day", "data-term", "data-sc", "data-scitem", "data-jump", "data-slot", "data-new", "data-ds", "data-snap"];
 function focusSel() {
   const a = document.activeElement;
   if (!a || a === document.body || a.closest("#ov")) return "";
@@ -81,6 +81,11 @@ function renderNow() {
   applyLook();
   hdr();
   rNow();
+  if (!isEditOn()) {
+    view.ttEdit = false;
+    view.scEdit = false;
+    view.lEdit = false;
+  }
   const v = curView();
   if (document.body.dataset.view !== v) {
     document.body.dataset.view = v;
@@ -96,7 +101,6 @@ function renderNow() {
   else if (v === "week") rWeek();
   else if (v === "timetable") rTT();
   else if (v === "schedule") rSched();
-  else if (v === "tasks") rTasks();
   else if (v === "calendar") rCal();
   else if (v === "list") {
     if (canRL()) rList();
@@ -105,15 +109,15 @@ function renderNow() {
 }
 
 /* ---------- 画面切替（#hash） ---------- */
-const VIEWS = ["today", "week", "timetable", "schedule", "tasks", "calendar", "list", "prefs"];
+const VIEWS = ["today", "week", "timetable", "schedule", "calendar", "list", "prefs"];
 const visibleViews = () =>
   isSchedMode()
     ? ["today", "week", "schedule", "prefs"]
-    : ["today", "calendar", "timetable", "tasks", "prefs"];
+    : ["today", "calendar", "timetable", "prefs"];
 const allowedViews = () =>
   isSchedMode()
     ? ["today", "week", "schedule", "prefs"]
-    : ["today", "week", "calendar", "list", "timetable", "tasks", "prefs"];
+    : ["today", "week", "calendar", "list", "timetable", "prefs"];
 const curView = () => {
   const h = location.hash.slice(1),
     ok = allowedViews();

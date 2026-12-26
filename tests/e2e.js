@@ -18,14 +18,23 @@ const eq = (name, got, want) => {
   }
 };
 const SEED = {
-  v: 5,
-  tasks: [
-    { id: "t1", title: "英語エッセイ", course: "英語", due: "2026-12-03", time: "17:00", done: false },
-    { id: "t2", title: "化学の演習", course: "化学", due: "2026-12-05", time: "23:59", done: false },
-  ],
+  v: 6,
+  cfg: { editMode: true },
+  tasks: [],
   events: [
     { id: "e1", title: "面談", date: "2026-12-02", start: "14:40", end: "15:10" },
     { id: "e2", title: "サークル", date: "2026-12-04", start: "18:00", end: "20:00" },
+  ],
+  terms: [
+    {
+      id: "t1",
+      name: "3Q",
+      start: "2026-10-01",
+      end: "2026-12-31",
+      classes: {
+        "wed-2": { name: "英語A4", color: "#2b63a8" },
+      },
+    },
   ],
 };
 
@@ -40,7 +49,7 @@ async function page(browser, opt = {}) {
         localStorage.clear();
         localStorage.setItem("yoteicho-v1", s);
       }
-    }, JSON.stringify(SEED));
+    }, JSON.stringify(opt.seed || SEED));
   const errs = [];
   pg.on("pageerror", (e) => errs.push(String(e)));
   await pg.goto(URL + (opt.hash || ""));
@@ -55,6 +64,19 @@ const active = (pg) => pg.evaluate(() => {
 (async () => {
   const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || "/usr/bin/google-chrome", args: ["--no-sandbox"] });
   try {
+    /* 0. 既定（編集オフ）：閲覧のみ・色振り直し常時表示・削除UIなし */
+    {
+      const viewSeed = Object.assign({}, SEED, { cfg: {} });
+      const { pg, errs } = await page(browser, { seed: viewSeed, hash: "#timetable" });
+      eq("既定は編集オフ", await pg.evaluate(() => document.body.dataset.edit), "off");
+      eq("編集オフでも色振り直しボタンは表示", await pg.isVisible("#tt-recolor"), true);
+      eq("編集オフでヘッダー追加ボタンは非表示", await pg.isVisible('header [data-new="event"]'), false);
+      await pg.click('[data-cell="t1|wed-2"]');
+      await pg.waitForTimeout(80);
+      eq("閲覧モーダルは開き編集ボタンはない", [await pg.isVisible("#ov.on"), await pg.locator("#f-edit").count()], [true, 0]);
+      await pg.keyboard.press("Escape");
+      eq("エラーなし（編集オフ閲覧）", errs, []);
+    }
     /* 1. 予定を追加・編集・削除して、元に戻す */
     {
       const { pg, errs } = await page(browser);
@@ -80,7 +102,7 @@ const active = (pg) => pg.evaluate(() => {
     /* 2. ダイアログを開いている間は、Tab でダイアログの外へ出ない。閉じると元の場所へ戻る */
     {
       const { pg } = await page(browser);
-      await pg.focus('header [data-new="task"]');
+      await pg.focus('header [data-new="event"]');
       await pg.keyboard.press("Enter");
       await pg.waitForTimeout(100);
       const outside = [];
@@ -93,12 +115,21 @@ const active = (pg) => pg.evaluate(() => {
       eq("Tab で外に出ない", outside, []);
       await pg.keyboard.press("Escape");
       await pg.waitForTimeout(100);
-      eq("閉じると開いたボタンへ戻る", await active(pg), "BUTTON[data-new=task]");
+      eq("閉じると開いたボタンへ戻る", await active(pg), "BUTTON[data-new=event]");
       eq("閉じたら後ろの画面は操作できる", await pg.evaluate(() => document.querySelector(".wrap").inert), false);
       /* undo 付きトースト表示中のモーダルでも Tab で #undo へ抜けない */
-      await pg.locator('#soon [data-k="task"]', { hasText: "英語エッセイ" }).click();
+      await pg.locator('#ag [data-k="event"]', { hasText: "面談" }).click();
       await pg.waitForTimeout(80);
-      await pg.click("#f-done");
+      await pg.click("#f-edit");
+      await pg.fill("#f-title", "面談（確認）");
+      await pg.click("#md .pri");
+      await pg.waitForTimeout(80);
+      await pg.locator('#ag [data-k="event"]', { hasText: "面談（確認）" }).click();
+      await pg.waitForTimeout(80);
+      await pg.click("#f-edit");
+      await pg.click("#f-del");
+      await pg.waitForTimeout(80);
+      await pg.locator('#ag [data-k="class"]', { hasText: "英語A4" }).click();
       await pg.waitForTimeout(80);
       const outsideWithToast = [];
       for (let i = 0; i < 15; i++) {
@@ -110,24 +141,15 @@ const active = (pg) => pg.evaluate(() => {
       await pg.keyboard.press("Escape");
       await pg.waitForTimeout(80);
     }
-    /* 3. 課題の完了チェックをキーボードで切り替えても、フォーカスが消えない */
-    {
-      const { pg } = await page(browser);
-      await pg.focus('#soon [data-chk="t1"]');
-      await pg.keyboard.press("Space");
-      await pg.waitForTimeout(150);
-      eq("完了にした課題が消えても、フォーカスは同じ場所（次の課題のチェック）", await active(pg), "INPUT[data-chk=t2]");
-    }
-    /* 4. スマホの＋：予定か課題かを選んで追加（カレンダーでは選んでいる日に） */
+    /* 3. スマホの＋：予定を追加（カレンダーでは選んでいる日に） */
     {
       const { pg } = await page(browser, { mobile: true, hash: "#calendar" });
       await pg.click('[data-day="2026-12-10"]');
       await pg.click("#fab");
-      await pg.click('#md [data-new="task"]');
-      eq("選んでいる日が締切に入る", await pg.inputValue("#f-date"), "2026-12-10");
-      await pg.fill("#f-title", "レポート");
+      eq("選んでいる日が開始日に入る", await pg.inputValue("#f-date"), "2026-12-10");
+      await pg.fill("#f-title", "ライブ");
       await pg.click("#md .pri");
-      eq("カレンダーに出る", await pg.locator('[data-day="2026-12-10"]').innerText().then((t) => t.includes("レポート")), true);
+      eq("カレンダーに出る", await pg.locator('[data-day="2026-12-10"]').innerText().then((t) => t.includes("ライブ")), true);
     }
     /* 5. 一覧：編集モードでその場修正・元に戻す・終了日チェック・削除後のフォーカス移動 */
     {
@@ -176,12 +198,12 @@ const active = (pg) => pg.evaluate(() => {
       await a.pg.click("#md .pri");
       await b.pg.waitForTimeout(200);
       eq("ほかのタブの変更が届く", await b.pg.locator("#ag").innerText().then((t) => t.includes("タブAで追加")), true);
-      await b.pg.click('header [data-new="task"]');
+      await b.pg.click('header [data-new="event"]');
       await b.pg.fill("#f-title", "タブBで追加");
       await b.pg.click("#md .pri");
       await a.pg.waitForTimeout(200);
       const saved = JSON.parse(await a.pg.evaluate(() => localStorage.getItem("yoteicho-v1")));
-      eq("両方の変更が残る", [saved.events.some((e) => e.title === "タブAで追加"), saved.tasks.some((t) => t.title === "タブBで追加")], [true, true]);
+      eq("両方の変更が残る", [saved.events.some((e) => e.title === "タブAで追加"), saved.events.some((e) => e.title === "タブBで追加")], [true, true]);
     }
     /* 8. 開いたまま日付が変わると、今日を選んでいたカレンダーは新しい今日へ */
     {

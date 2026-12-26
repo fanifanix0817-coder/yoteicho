@@ -2,14 +2,16 @@
 function syncTTEditBtn() {
   const b = $("#tt-edit"),
     rc = $("#tt-recolor"),
-    p = $("#tt-edit-panel");
+    p = $("#tt-edit-panel"),
+    ed = isEditOn() && view.ttEdit;
   if (b) {
-    b.textContent = view.ttEdit ? "編集を終了" : "編集モード";
-    b.setAttribute("aria-pressed", String(view.ttEdit));
-    b.classList.toggle("pri", view.ttEdit);
+    b.hidden = !isEditOn();
+    b.textContent = ed ? "編集を終了" : "編集モード";
+    b.setAttribute("aria-pressed", String(ed));
+    b.classList.toggle("pri", ed);
   }
-  if (rc) rc.hidden = !view.ttEdit || !allNames().length;
-  if (p) p.hidden = !view.ttEdit;
+  if (rc) rc.hidden = !allNames().length;
+  if (p) p.hidden = !ed;
 }
 function rTT() {
   syncTTEditBtn();
@@ -21,7 +23,13 @@ function rTT() {
     ? jd(term.start) + " 〜 " + jd(term.end) + (termOf(today()) === term ? "（今のクオーター）" : "")
     : "";
   if (!term) {
-    $("#tt").innerHTML = html`<div class="empty">クオーターがありません。${view.ttEdit ? "下の「クオーターの期間」から追加してください。" : "「編集モード」から追加できます。"}</div>`;
+    $("#tt").innerHTML = html`<div class="empty">クオーターがありません。${
+      isEditOn()
+        ? view.ttEdit
+          ? "下の「クオーターの期間」から追加してください。"
+          : "「編集モード」から追加できます。"
+        : ""
+    }</div>`;
     rTerms();
     return;
   }
@@ -30,11 +38,7 @@ function rTT() {
     live = cd.term === term && cd.k,
     tk = termOf(td) === term ? cd.k || dayKey(new Date()) : null,
     n = nowHM();
-  const cxd = (k) => !!(S.ovr[ovk(td, k)] || {}).cancel,
-    oc = Object.create(null);
-  S.tasks.forEach((t) => {
-    if (!t.done && t.course) oc[t.course] = (oc[t.course] || 0) + 1;
-  });
+  const cxd = (k) => !!(S.ovr[ovk(td, k)] || {}).cancel;
   let nowI = -1,
     nxI = -1;
   if (live) {
@@ -67,8 +71,9 @@ function rTT() {
   S.periods.forEach((p, i) => {
     if (DS.some((d) => term.classes[d + "-" + (i + 1)])) L = i + 1;
   });
-  const baseN = Math.max(L, 1),
-    showN = view.ttEdit ? S.periods.length : baseN;
+  const ed = isEditOn() && view.ttEdit,
+    baseN = Math.max(L, 1),
+    showN = ed ? S.periods.length : baseN;
   const cell = (d, i) => {
     const k = d + "-" + (i + 1),
       c = term.classes[k],
@@ -85,11 +90,10 @@ function rTT() {
       ovRm = isT && f ? (S.ovr[ovk(td, k)] || {}).room : "",
       pvRm = isT && jt ? (S.ovr[ovk(td, d + "-" + i)] || {}).room || pv.room : pv && pv.room,
       rm = ovRm || (c && c.room);
-    if (!view.ttEdit && !f)
+    if (!ed && !f)
       return html`<td class="${d === tk ? "tcol" : ""}"><div class="cell emp" aria-hidden="true"></div></td>`;
-    const hasTk = !!(f && !jt && oc[c.name]);
-    return html`<td class="${(d === tk ? "tcol" : "") + (jb ? " jb" : "")}"><button class="cell${(f ? " f" : "") + (hasTk ? " has-tk" : "") + st + jn}" data-cell="${term.id}|${k}"${
-      view.ttEdit ? raw(' data-edit="1"') : ""
+    return html`<td class="${(d === tk ? "tcol" : "") + (jb ? " jb" : "")}"><button class="cell${(f ? " f" : "") + st + jn}" data-cell="${term.id}|${k}"${
+      ed ? raw(' data-edit="1"') : ""
     }${isT ? html` data-ds="${td}"` : ""} style="--c:${(c && c.color) || "#888"}" aria-label="${DJ[DAYS.indexOf(d)]}曜${i + 1}限${f ? " " + c.name : " 空き（追加）"}${cx ? " 休講" : ""}">${
       st === " cx"
         ? html`<span class="bd">休講</span>`
@@ -98,9 +102,9 @@ function rTT() {
           : st === " nx"
             ? html`<span class="bd">次</span>`
             : ""
-    }${hasTk ? html`<span class="tk" title="未完了の課題 ${oc[c.name]}件"><i>課題</i>${oc[c.name]}</span>` : ""}${
+    }${
       f
-        ? html`${!jt ? html`<span class="n">${c.name}</span>` : view.ttEdit ? html`<span class="n cont" aria-hidden="true">↓ 続き</span>` : ""}${
+        ? html`${!jt ? html`<span class="n">${c.name}</span>` : ed ? html`<span class="n cont" aria-hidden="true">↓ 続き</span>` : ""}${
             /* 上のコマと同じ教室なら上にだけ出す（違う教室なら両方に出す） */
             rm && cf("room") && !(jt && pvRm === rm) ? html`<span class="r">${ovRm || sr(rm)}</span>` : ""
           }`
@@ -113,9 +117,11 @@ function rTT() {
         cell(d, i),
       )}</tr>`,
   );
-  $("#tt").innerHTML = html`<table class="tt${(DS.length === 5 ? " c5" : "") + (view.ttEdit ? " editing" : "")}">${head}<tbody>${rows}</tbody></table>${
-    !view.ttEdit && L === 0
-      ? html`<div class="empty-act"><span>このクオーターにはまだ授業がありません。</span><button type="button" id="tt-go-edit">編集モードで授業を追加</button></div>`
+  $("#tt").innerHTML = html`<table class="tt${(DS.length === 5 ? " c5" : "") + (ed ? " editing" : "")}">${head}<tbody>${rows}</tbody></table>${
+    !ed && L === 0
+      ? html`<div class="empty-act"><span>このクオーターにはまだ授業がありません。</span>${
+          isEditOn() ? html`<button type="button" id="tt-go-edit">編集モードで授業を追加</button>` : ""
+        }</div>`
       : ""
   }`;
   if (!$("#pt").contains(document.activeElement))

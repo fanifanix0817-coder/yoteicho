@@ -45,12 +45,6 @@ function rCal() {
           html`<span class="chip${(!x.allday && isNow(ds, x.s, x.e) ? " now" : "") + (x.rng ? " band" + (x.fst ? " bs" : "") + (x.lst ? " be" : "") : "")}">${
             x.cs ? html`<span class="ct">${x.cs}</span>` : ""
           }${x.title}</span>`,
-      )
-      .concat(
-        ix
-          .due(ds)
-          .filter((t) => !t.done)
-          .map((t) => html`<span class="chip k"><span class="ct">締 </span>${t.title}</span>`),
       );
     const hn = hol(ds),
       tg = calTag(ds),
@@ -72,8 +66,7 @@ function rCal() {
         ch.unshift(html`<span class="${zc}">${!prevSame || rowStart ? tg.t : raw("&nbsp;")}</span>`);
       } else ch.unshift(html`<span class="dl2">${tg.t}</span>`);
     }
-    const dn = ix.due(ds).filter((t) => !t.done).length,
-      more = ch.length > 3 ? ch.length - 3 : 0,
+    const more = ch.length > 3 ? ch.length - 3 : 0,
       zone = tg && (tg.k === "off" || tg.k === "ep") ? " cal-" + tg.k : "",
       aria = [
         jd(ds),
@@ -85,7 +78,7 @@ function rCal() {
         .filter(Boolean)
         .join(" ");
     days.push(
-      html`<button class="day${(dn ? " dd" + Math.min(3, dn) : "") + zone + (d.getMonth() !== m ? " o" : "") + (ds === td ? " td" : "") + (ds === view.sel ? " sel" : "")}" data-day="${ds}" aria-pressed="${String(ds === view.sel)}"${
+      html`<button class="day${zone + (d.getMonth() !== m ? " o" : "") + (ds === td ? " td" : "") + (ds === view.sel ? " sel" : "")}" data-day="${ds}" aria-pressed="${String(ds === view.sel)}"${
         ds === td ? raw(' aria-current="date"') : ""
       } aria-label="${aria}"><span class="dh"><span class="d ${d.getDay() === 0 || hn ? "sun" : d.getDay() === 6 ? "sat" : ""}">${d.getDate()}</span>${
         more ? html`<span class="more-m">+${more}</span>` : ""
@@ -93,7 +86,7 @@ function rCal() {
     );
   }
   $("#cal").innerHTML = html`${head}${days}`;
-  $("#sel-t").textContent = jd(view.sel) + " の予定・締切";
+  $("#sel-t").textContent = jd(view.sel) + " の予定";
   $("#sel").innerHTML = agendaHTML(view.sel, { noClass: true, ix });
   rDayTT(view.sel, ix);
 }

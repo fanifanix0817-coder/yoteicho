@@ -91,20 +91,14 @@ function doRecolor() {
 }
 $("#recolor").onclick = doRecolor;
 if ($("#tt-recolor")) $("#tt-recolor").onclick = doRecolor;
-/* スマホ：右下の＋で、予定か課題かを選んで追加する（カレンダーでは選んでいる日に。タイムスケジュールモードでは項目を追加） */
+/* スマホ：右下の＋で予定を追加する（カレンダーでは選んでいる日に。タイムスケジュールモードでは項目を追加） */
 $("#fab").onclick = () => {
+  if (!isEditOn()) return;
   if (isSchedMode()) {
     openMd("sched-item", null);
     return;
   }
-  if (!dlg.cur) dlg.lastF = document.activeElement;
-  document.body.classList.add("mdopen");
-  dlg.cur = { kind: "info" };
-  const fabDate = defaultAddDate(),
-    ds = fabDate ? html` data-ds="${fabDate}"` : "";
-  $("#md").innerHTML = html`<h3 id="md-h">追加する</h3><div class="addch"><button type="button" data-new="event"${ds}>予定</button><button type="button" data-new="task"${ds}>課題</button></div><div class="acts"><button type="button" class="ghost end" id="f-x">閉じる</button></div>`;
-  showOv();
-  setTimeout(() => $("#md [data-new]").focus(), 30);
+  openMd("event", null);
 };
 /* スマホ：今日・週・カレンダーは左右のスワイプで前後へ（横スクロール領域内では奪わない） */
 {

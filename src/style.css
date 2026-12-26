@@ -422,20 +422,6 @@ body[data-mode="schedule"] .hd-tt {
   margin: 4px 0 0;
   line-height: 1.45;
 }
-/* スマホの＋：予定か課題かを選ぶ */
-.addch {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
-  margin: 14px 0 6px;
-}
-.addch button {
-  min-height: 56px;
-  font-size: 1.05rem;
-  font-weight: 700;
-  border: 1px solid var(--ink);
-}
-
 /* 一覧の「さらに表示」 */
 .lmore {
   margin: 12px 0 4px;
@@ -449,16 +435,12 @@ body[data-mode="schedule"] .hd-tt {
 .acts .end {
   margin-left: auto;
 }
-.dl li.note,
 .sr li.note {
   display: block;
   cursor: auto;
 }
 [data-k] {
   cursor: pointer;
-}
-.dl li.imp {
-  grid-template-columns: minmax(0, 1fr) auto;
 }
 .day .more {
   font-size: 12px;
@@ -477,9 +459,6 @@ body[data-mode="schedule"] .hd-tt {
 }
 .lt th.h-time {
   width: 118px;
-}
-.lt th.h-course {
-  width: 130px;
 }
 .lt th.h-note {
   width: 150px;
@@ -584,39 +563,20 @@ h3 {
 #v-calendar .cal-sw {
   margin-left: auto;
 }
-#today-side-tt {
-  display: flex;
-  flex-direction: column;
-  gap: 22px;
+/* 編集機能オフ時は追加・編集系の操作要素を隠す（色の振り直し・設定からの JSON 読み込みは維持） */
+body[data-edit="off"] .hd-add,
+body[data-edit="off"] #fab,
+body[data-edit="off"] #ag-bar,
+body[data-edit="off"] .wadd {
+  display: none !important;
 }
-#today-side-tt,
+/* 通常モードの今日の画面は1カラムで表示する */
+body[data-mode="timetable"] #v-today .grid2 {
+  grid-template-columns: minmax(0, 1fr);
+}
 #today-side-sc {
   border-left: 1px solid var(--line);
   padding-left: 24px;
-}
-#today-side-tt h2 {
-  margin-top: 0;
-  padding-top: 0;
-  border-top: 0;
-}
-#today-side-tt #imp:empty {
-  display: none;
-}
-#soon-wrap.is-empty {
-  order: 2;
-}
-#soon-wrap.is-empty .dl {
-  border-top-color: var(--line);
-}
-#soon-wrap.is-empty .note {
-  padding: 8px 0;
-  border-bottom: 0;
-}
-#tm-wrap {
-  order: 3;
-}
-#tm-wrap[hidden] {
-  display: none;
 }
 #thism[hidden],
 #thisw[hidden],
@@ -743,13 +703,6 @@ h3 {
 .agenda li.nextday .ti {
   font-size: 0.9rem;
 }
-.sug {
-  cursor: pointer;
-  color: var(--ink);
-  text-decoration: underline;
-  text-decoration-color: var(--line);
-  text-underline-offset: 3px;
-}
 .live {
   display: inline-block;
   font-size: 0.7rem;
@@ -784,11 +737,6 @@ h3 {
   color: var(--ink);
   padding-left: 5px;
 }
-.tag.doing {
-  background: var(--ink);
-  color: var(--bg);
-  font-weight: 700;
-}
 .empty {
   color: var(--sub);
   font-size: 0.86rem;
@@ -821,96 +769,7 @@ h3 {
   padding: 2px 0 2px 9px;
 }
 
-/* 締切・小さな一覧 */
-.dl {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  border-top: 1px solid var(--ink);
-}
-.dl li {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  gap: 10px;
-  align-items: center;
-  padding: 8px 0;
-  border-bottom: 1px solid var(--line);
-}
-.chk-w {
-  display: inline-grid;
-  place-items: center;
-  min-width: 28px;
-  min-height: 28px;
-  cursor: pointer;
-}
-.dl input[type="checkbox"] {
-  width: 18px;
-  height: 18px;
-  min-height: 18px;
-  margin: 0;
-  cursor: pointer;
-}
-.left {
-  font-size: 0.76rem;
-  font-weight: 700;
-  white-space: nowrap;
-  padding: 2px 7px;
-  border: 0;
-  background: var(--soft);
-  color: var(--sub);
-  font-variant-numeric: tabular-nums;
-}
-.left.hot {
-  background: var(--shu-bg);
-  color: var(--shu);
-}
-.left.over {
-  background: var(--shu);
-  color: var(--bg);
-}
-.done .ti {
-  text-decoration: line-through;
-  color: var(--sub);
-}
-.stb {
-  min-height: 24px;
-  padding: 1px 5px;
-  font-size: 0.72rem;
-  margin-right: 4px;
-  vertical-align: 1px;
-  color: var(--sub);
-  border-color: transparent;
-  background: transparent;
-}
-.stb:hover,
-.stb:focus-visible {
-  border: 1px dashed var(--line);
-  color: var(--ink);
-}
-@media (hover: none) {
-  .stb {
-    border: 1px dashed var(--line);
-  }
-}
-.stb[aria-pressed="true"] {
-  background: var(--ink);
-  color: var(--bg);
-  border: 1px solid var(--ink);
-  padding: 1px 7px;
-  margin-right: 6px;
-}
-@media (min-width: 601px) {
-  #tl .empty-act [data-new="task"] {
-    display: none;
-  }
-}
-.grp {
-  font-size: 0.8rem;
-  color: var(--sub);
-  margin: 18px 0 4px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-}
+/* 小さな一覧 */
 .mini {
   list-style: none;
   margin: 0;
@@ -944,10 +803,6 @@ h3 {
   color: var(--sub);
   white-space: nowrap;
   font-size: 0.78rem;
-}
-.mini .mt.k {
-  color: var(--shu);
-  font-weight: 700;
 }
 .mini .mn {
   overflow-wrap: break-word;
@@ -1287,9 +1142,6 @@ body[data-cls="fill"] .cell.f {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.cell.has-tk {
-  padding-bottom: 24px;
-}
 .cell.now {
   background: var(--shu-bg) !important;
   box-shadow: inset 0 0 0 1px var(--shu);
@@ -1323,32 +1175,12 @@ body[data-cls="fill"] .cell.f {
   border-left: 1px solid var(--shu);
   border-bottom: 1px solid var(--shu);
 }
-.cell .tk {
-  position: absolute;
-  bottom: 5px;
-  right: 6px;
-  font-size: 0.68rem;
-  font-weight: 700;
-  line-height: 1.2;
-  padding: 0 4px;
-  background: var(--shu-bg);
-  color: var(--shu);
-  border: 1px solid var(--shu);
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
-.cell .tk i {
-  font-style: normal;
-  margin-right: 2px;
-}
-
 /* タイムスケジュールモード：バーチカル時間軸とイベント管理 */
 #w-evjump[hidden],
 #sc-edit-panel[hidden],
 #ag-sc-bar[hidden],
 #ag-vt[hidden],
 #wk-vt[hidden],
-#today-side-tt[hidden],
 #today-side-sc[hidden] {
   display: none;
 }
@@ -1849,15 +1681,6 @@ body[data-cls="fill"] .vtb.col {
   font-weight: 400;
   color: var(--sub);
 }
-.day.dd1 {
-  background: color-mix(in srgb, var(--shu) 6%, var(--bg));
-}
-.day.dd2 {
-  background: color-mix(in srgb, var(--shu) 12%, var(--bg));
-}
-.day.dd3 {
-  background: color-mix(in srgb, var(--shu) 20%, var(--bg));
-}
 .day.td .d {
   color: var(--bg);
   background: var(--shu);
@@ -1878,12 +1701,6 @@ body[data-cls="fill"] .vtb.col {
   padding: 0 4px;
   border-left: 2px solid var(--sub);
   background: var(--soft);
-}
-.chip.k {
-  background: var(--shu-bg);
-  color: var(--shu);
-  border-left-color: var(--shu);
-  font-weight: 500;
 }
 .chip.now {
   background: var(--shu);
@@ -2119,24 +1936,6 @@ body[data-cls="fill"] .vtb.col {
 .lt .c-tag {
   white-space: nowrap;
 }
-.lt .c-tag .chk-w {
-  min-width: 24px;
-  min-height: 24px;
-  margin-left: 2px;
-  vertical-align: middle;
-}
-.lt .c-tag input {
-  width: 16px;
-  height: 16px;
-  min-height: 16px;
-  margin: 0;
-  vertical-align: middle;
-  cursor: pointer;
-}
-.lt tr.done input[data-f="title"] {
-  text-decoration: line-through;
-  color: var(--sub);
-}
 .lt .c-del button {
   min-height: 30px;
   width: 30px;
@@ -2221,11 +2020,6 @@ body[data-cls="fill"] .vtb.col {
   font-weight: 600;
   overflow-wrap: anywhere;
 }
-.lt.ro tr.done .c-title {
-  text-decoration: line-through;
-  color: var(--sub);
-}
-.lt.ro .c-course,
 .lt.ro .c-note {
   color: var(--sub);
   font-size: 0.82rem;
@@ -2520,10 +2314,6 @@ summary:hover {
 .dvt {
   font-variant-numeric: tabular-nums;
 }
-.dv dd .left {
-  margin-left: 6px;
-  vertical-align: 1px;
-}
 .dvn {
   white-space: pre-wrap;
 }
@@ -2761,9 +2551,6 @@ body.cmp .agenda li {
 body.cmp .t {
   font-size: 1.2rem;
 }
-body.cmp .dl li {
-  padding: 5px 0;
-}
 body.cmp .mini li {
   padding: 3px 2px;
 }
@@ -2923,7 +2710,6 @@ body.cmp .vt {
     grid-template-columns: minmax(0, 1fr);
     gap: 22px;
   }
-  #today-side-tt,
   #today-side-sc {
     border-left: 0;
     padding-left: 0;
@@ -3060,11 +2846,6 @@ body.cmp .vt {
   .chip .ct {
     display: none;
   }
-  .chip.k {
-    background: var(--shu-bg);
-    color: var(--shu);
-    border-left-color: var(--shu);
-  }
   .chip.now {
     background: var(--shu);
     color: var(--bg);
@@ -3133,20 +2914,6 @@ body.cmp .vt {
     min-height: 32px;
     width: 32px;
   }
-  .stb {
-    min-height: 30px;
-    padding: 2px 9px;
-    font-size: 0.74rem;
-  }
-  .chk-w {
-    min-width: 32px;
-    min-height: 32px;
-  }
-  .dl input[type="checkbox"] {
-    width: 22px;
-    height: 22px;
-    min-height: 22px;
-  }
   .tt {
     --ch: 92px;
   }
@@ -3183,21 +2950,9 @@ body.cmp .vt {
     bottom: 3px;
     font-size: 0.63rem;
   }
-  .tt .cell.has-tk .r {
-    right: 20px;
-  }
   .cell .bd {
     font-size: 0.58rem;
     padding: 1px 3px;
-  }
-  .tt .cell .tk {
-    bottom: 3px;
-    right: 2px;
-    font-size: 0.58rem;
-    padding: 0 3px;
-  }
-  .cell .tk i {
-    display: none;
   }
   .tt.c5 {
     --ch: 100px;
@@ -3255,9 +3010,6 @@ body.cmp .vt {
   .c-del {
     grid-area: del;
   }
-  .lt tr[data-lk="event"] .c-course {
-    display: none;
-  }
   .lt tr[data-lk="event"] .c-note {
     grid-column: 1/-1;
   }
@@ -3266,9 +3018,6 @@ body.cmp .vt {
   }
   .c-title input {
     font-weight: 700;
-  }
-  .c-course {
-    grid-area: course;
   }
   .c-note {
     grid-area: note;

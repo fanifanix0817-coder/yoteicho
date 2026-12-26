@@ -1,4 +1,4 @@
-/* 閲覧・編集ダイアログ（予定・課題・授業・タイムスケジュール）の組み立て、確認ダイアログ、閉じる */
+/* 閲覧・編集ダイアログ（予定・授業・タイムスケジュール）の組み立て、確認ダイアログ、閉じる */
 /* ダイアログを見せる（後ろの画面は操作できなくする） */
 const showOv = () => {
   $("#ov").classList.add("on");
@@ -6,21 +6,8 @@ const showOv = () => {
 };
 const attRow = (k, l, n) =>
   html`<div class="atr"><span>${l}</span><button type="button" data-att="${k}" data-d="-1" aria-label="${l}を1回減らす">−</button><b id="att-${k}">${n || 0}</b><span>回</span><button type="button" data-att="${k}" data-d="1" aria-label="${l}を1回増やす">＋</button></div>`;
-/* 授業中か、終わって30分以内の授業（課題の科目の初期値に使う） */
-function nearClass() {
-  const n = toM(nowHM()),
-    c = itemsOn(today()).filter(
-      (x) => x.kind === "class" && !x.cancelled && toM(x.s) <= n && n <= toM(x.e) + 30,
-    );
-  return c.length ? c[c.length - 1].title : "";
-}
 const SHIFT = html`<button type="button" data-shift="1">＋1日</button><button type="button" data-shift="7">＋7日</button>`;
 const DUP = html`<button type="button" id="f-dup">1週間後に複製</button>`;
-/* 課題の入力欄 */
-const taskForm = (o, names) =>
-  html`<label for="f-title">内容<span class="req">必須</span></label><input id="f-title" required value="${o.title}"><label for="f-course">科目</label><input id="f-course" list="cl" value="${o.course}"><datalist id="cl">${names.map(
-    (n) => html`<option value="${n}">`,
-  )}</datalist><div class="row2"><div><label for="f-date">締切日<span class="req">必須</span></label><input id="f-date" type="date" required value="${o.due}"></div><div><label for="f-time">締切時刻</label><input id="f-time" type="time" value="${o.time}"></div></div><label for="f-plan">作業予定日</label><input id="f-plan" type="date" value="${o.plan}"><p class="hint">設定した日の予定に「作業」として表示されます。</p><label for="f-st">状態</label><select id="f-st"><option value="">未着手</option><option value="doing">作業中</option></select><label for="f-note">メモ</label><textarea id="f-note" rows="2">${o.note}</textarea>`;
 /* 予定の入力欄 */
 const eventForm = (o, ex) =>
   html`<label for="f-title">内容<span class="req">必須</span></label><input id="f-title" required value="${o.title}"><div class="row2"><div><label for="f-date">${
@@ -43,7 +30,7 @@ const eventForm = (o, ex) =>
     !o.repeat && ex && isExam(ex) ? raw(" checked") : ""
   }> 試験<small class="lps">授業を休みにする</small></label><label class="lp"><input type="checkbox" id="f-imp"${
     o.imp ? raw(" checked") : ""
-  }> 大事な予定<small class="lps">今日の画面に残り日数を表示</small></label><label for="f-note">場所・メモ</label><textarea id="f-note" rows="2" placeholder="URLを入れるとリンクになります">${o.note}</textarea>`;
+  }> 大事な予定<small class="lps">予定の区分として保存</small></label><label for="f-note">場所・メモ</label><textarea id="f-note" rows="2" placeholder="URLを入れるとリンクになります">${o.note}</textarea>`;
 /* 授業の入力欄（色の選択を含む） */
 const classForm = (o, used) =>
   html`<label for="f-title">科目名</label><input id="f-title" value="${o.name}"><div class="row2"><div><label for="f-room">教室</label><input id="f-room" value="${
@@ -66,7 +53,7 @@ const schedItemForm = (o) =>
     (c) =>
       html`<button type="button" style="--c:${c}" data-col="${c}" title="${COLN[COLS.indexOf(c)] || c}" aria-pressed="${String(o.color === c)}" aria-label="${COLN[COLS.indexOf(c)] || c}"></button>`,
   )}</div>`;
-const STACKABLE_KINDS = new Set(["task", "event", "class", "sched-event", "sched-item"]);
+const STACKABLE_KINDS = new Set(["event", "class", "sched-event", "sched-item"]);
 function captureMd() {
   if (!dlg.cur || !STACKABLE_KINDS.has(dlg.cur.kind)) return null;
   const md = $("#md"),
@@ -146,9 +133,10 @@ function defaultAddDate() {
   }
   return "";
 }
-/* 既存の予定・課題・授業・タイムスケジュール項目を閲覧モーダルで開く。開けたら true */
+/* 既存の予定・授業・タイムスケジュール項目を閲覧モーダルで開く。開けたら true */
 function openViewMd(kind, id, ctx) {
   const md = $("#md");
+  const editBtn = isEditOn() ? html`<button type="button" class="pri" id="f-edit">編集</button>` : "";
   if (kind === "sched-item" && id) {
     const [scId, itId] = id.split("|");
     const sc0 = (S.schedules || []).find((x) => x.id === scId);
@@ -164,19 +152,7 @@ function openViewMd(kind, id, ctx) {
       durM ? "（" + dur(durM) + "）" : ""
     }</dd></div><div><dt>イベント</dt><dd>${sc0.name}${dn ? "・" + dn + "日目" : ""}</dd></div>${
       ex.place ? html`<div><dt>場所</dt><dd>${ex.place}</dd></div>` : ""
-    }${ex.note ? html`<div><dt>メモ</dt><dd class="dvn">${lk(ex.note)}</dd></div>` : ""}</dl><div class="acts"><span class="sp"></span><button type="button" class="ghost" id="f-x">閉じる</button><button type="button" class="pri" id="f-edit">編集</button></div>`;
-    return true;
-  }
-  if (kind === "task" && id) {
-    const ex = S.tasks.find((t) => t.id === id);
-    if (!ex) return false;
-    dlg.cur = { kind, id, ds: ctx.ds || "", view: true };
-    const stLabel = ex.done ? "完了" : ex.status === "doing" ? "作業中" : "未着手";
-    md.innerHTML = html`<h3 id="md-h" class="dvh"><span class="tag ${ex.done ? "" : "due"}">課題</span><span>${ex.title}</span></h3><dl class="dv"><div><dt>締切</dt><dd class="dvt">${jd(ex.due)} ${ex.time || "23:59"} ${leftChip(ex)}</dd></div>${
-      ex.course ? html`<div><dt>科目</dt><dd>${ex.course}</dd></div>` : ""
-    }${ex.plan ? html`<div><dt>作業予定日</dt><dd>${jd(ex.plan)}</dd></div>` : ""}<div><dt>状態</dt><dd>${stLabel}</dd></div>${
-      ex.note ? html`<div><dt>メモ</dt><dd class="dvn">${lk(ex.note)}</dd></div>` : ""
-    }</dl><div class="acts"><button type="button" id="f-done">${ex.done ? "未完了に戻す" : "完了にする"}</button><span class="sp"></span><button type="button" class="ghost" id="f-x">閉じる</button><button type="button" class="pri" id="f-edit">編集</button></div>`;
+    }${ex.note ? html`<div><dt>メモ</dt><dd class="dvn">${lk(ex.note)}</dd></div>` : ""}</dl><div class="acts"><span class="sp"></span><button type="button" class="ghost" id="f-x">閉じる</button>${editBtn}</div>`;
     return true;
   }
   if (kind === "event" && id) {
@@ -192,7 +168,7 @@ function openViewMd(kind, id, ctx) {
         : ""
     }${flags ? html`<div><dt>区分</dt><dd>${flags}</dd></div>` : ""}${
       ex.note ? html`<div><dt>場所・メモ</dt><dd class="dvn">${lk(ex.note)}</dd></div>` : ""
-    }</dl><div class="acts"><span class="sp"></span><button type="button" class="ghost" id="f-x">閉じる</button><button type="button" class="pri" id="f-edit">編集</button></div>`;
+    }</dl><div class="acts"><span class="sp"></span><button type="button" class="ghost" id="f-x">閉じる</button>${editBtn}</div>`;
     return true;
   }
   if (kind === "class" && id) {
@@ -206,7 +182,6 @@ function openViewMd(kind, id, ctx) {
     const okd = !!(cd && cd.term === tm0 && cd.k === d);
     const ov = okd ? S.ovr[ovk(ctx.ds, ck0)] || {} : {};
     const ovText = [ov.cancel ? "休講" : "", ov.room ? "教室 " + ov.room : ""].filter(Boolean).join("・");
-    const ts = ex.name ? S.tasks.filter((t) => !t.done && t.course === ex.name).sort(byDue) : [];
     const at = ex.name && hasOwn(S.att, ex.name) ? S.att[ex.name] : {};
     dlg.cur = { kind, id, ds: ctx.ds || "", view: true, cls: ex.name || "" };
     md.innerHTML = html`<h3 id="md-h" class="dvh"><i class="dot" style="--c:${ex.color || "#888"}"></i><span>${ex.name}</span></h3><dl class="dv"><div><dt>時限</dt><dd class="dvt">${tm0.name}・${DJ[DAYS.indexOf(d)]}曜 ${p}限${per ? "（" + per.s + "〜" + per.e + "）" : ""}</dd></div>${
@@ -215,17 +190,16 @@ function openViewMd(kind, id, ctx) {
       ex.teacher ? html`<div><dt>担当</dt><dd>${ex.teacher}</dd></div>` : ""
     }${ex.memo ? html`<div><dt>メモ</dt><dd class="dvn">${lk(ex.memo)}</dd></div>` : ""}</dl>${
       ex.name
-        ? html`<div class="ext"><h4>この科目の課題</h4>${
-            ts.length ? html`<ul class="dl">${ts.map(taskRow)}</ul>` : html`<p class="meta">未完了の課題はありません。</p>`
-          }</div><div class="ext"><h4>出欠の記録</h4><p class="dvt">欠席 ${at.a || 0}回・遅刻 ${at.l || 0}回${at.max ? "（上限 " + at.max + "回）" : ""}</p></div>`
+        ? html`<div class="ext"><h4>出欠の記録</h4><p class="dvt">欠席 ${at.a || 0}回・遅刻 ${at.l || 0}回${at.max ? "（上限 " + at.max + "回）" : ""}</p></div>`
         : ""
-    }<div class="acts"><span class="sp"></span><button type="button" class="ghost" id="f-x">閉じる</button><button type="button" class="pri" id="f-edit">編集</button></div>`;
+    }<div class="acts"><span class="sp"></span><button type="button" class="ghost" id="f-x">閉じる</button>${editBtn}</div>`;
     return true;
   }
   return false;
 }
 function openMd(kind, id, preset, ctx) {
   ctx = ctx || {};
+  if (!isEditOn() && (ctx.edit || !id)) return;
   if (kind === "sched-item" && !id) {
     const sc0 = (ctx.scId && (S.schedules || []).find((x) => x.id === ctx.scId)) || curSched();
     if (!sc0) {
@@ -245,25 +219,18 @@ function openMd(kind, id, preset, ctx) {
   /* 既存の項目はまず閲覧モーダルで開き、「編集」ボタンから編集画面へ入る */
   if (!ctx.edit && openViewMd(kind, id, ctx)) {
     showOv();
-    setTimeout(() => $("#f-edit")?.focus(), 30);
+    setTimeout(() => $(isEditOn() ? "#f-edit" : "#f-x")?.focus(), 30);
+    return;
+  }
+  if (!isEditOn()) {
+    document.body.classList.remove("mdopen");
+    if (!dlg.cur) dlg.lastF = null;
     return;
   }
   dlg.cur = { kind, id, ds: ctx.ds || "" };
   let o = {},
     h = [],
     extra = "";
-  const names = allNames();
-  if (kind === "task") {
-    const ex = S.tasks.find((t) => t.id === id),
-      d0 = preset || defaultAddDate();
-    o = ex || {
-      due: d0 || today(),
-      time: cf("taskTime"),
-      course: ctx.course || (d0 && d0 !== today() ? "" : nearClass()),
-    };
-    h.push(html`<h3 id="md-h">${ex ? "課題を編集" : "課題を追加"}</h3>`, taskForm(o, names));
-    extra = html`${SHIFT}${ex ? DUP : ""}`;
-  }
   if (kind === "event") {
     const ex = S.events.find((e) => e.id === id),
       d0 = preset || defaultAddDate();
@@ -304,12 +271,9 @@ function openMd(kind, id, preset, ctx) {
     }
     if (ex && ex.name) {
       dlg.cur.cls = ex.name;
-      const ts = S.tasks.filter((t) => !t.done && t.course === ex.name).sort(byDue),
-        at = hasOwn(S.att, ex.name) ? S.att[ex.name] : {};
+      const at = hasOwn(S.att, ex.name) ? S.att[ex.name] : {};
       h.push(
-        html`<div class="ext"><h4>この科目の課題</h4>${
-          ts.length ? html`<ul class="dl">${ts.map(taskRow)}</ul>` : html`<p class="meta">未完了の課題はありません。</p>`
-        }<div class="bar"><button type="button" data-new="task" data-course="${ex.name}">＋この科目の課題</button></div></div><div class="ext"><h4>出欠の記録</h4><div class="att">${attRow("a", "欠席", at.a)}${attRow(
+        html`<div class="ext"><h4>出欠の記録</h4><div class="att">${attRow("a", "欠席", at.a)}${attRow(
           "l",
           "遅刻",
           at.l,
@@ -381,7 +345,7 @@ function openMd(kind, id, preset, ctx) {
         ? !!(id && (S.schedules || []).some((x) => x.id === id))
         : kind === "sched-item"
           ? !!(scCur && id && scCur.items.some((x) => x.id === id.split("|")[1]))
-          : (kind === "task" ? S.tasks : S.events).some((x) => x.id === id);
+          : S.events.some((x) => x.id === id);
   h.push(
     html`${extra ? html`<div class="bar">${extra}</div>` : ""}<div class="acts">${
       exists ? html`<button type="button" class="del" id="f-del">削除</button>` : html`<span class="sp"></span>`
@@ -391,7 +355,6 @@ function openMd(kind, id, preset, ctx) {
   md.dataset.col = o.color || "";
   md.dataset.picked = "";
   md.dataset.attDirty = "";
-  if (kind === "task") $("#f-st").value = o.status === "doing" ? "doing" : "";
   if (kind === "event") $("#f-rep").value = o.repeat || "";
   showOv();
   setTimeout(() => $("#f-title")?.focus(), 30);

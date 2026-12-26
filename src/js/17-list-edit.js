@@ -1,19 +1,11 @@
 /* 一覧の表でのその場編集・削除・絞り込み */
 document.addEventListener("change", (e) => {
+  if (!isEditOn()) return;
   const t = e.target,
     tr = t.closest("#lt tr[data-id]");
   if (!tr) return;
-  const isT = tr.dataset.lk === "task",
-    o = (isT ? S.tasks : S.events).find((x) => x.id === tr.dataset.id);
+  const o = S.events.find((x) => x.id === tr.dataset.id);
   if (!o) return;
-  if (t.matches("[data-lchk]")) {
-    snap();
-    o.done = t.checked;
-    tr.classList.toggle("done", t.checked);
-    save();
-    toast(o.done ? "「" + o.title + "」を完了にしました" : "未完了に戻しました", true);
-    return;
-  }
   const f = t.dataset.f;
   if (!f) return;
   const v = t.value.trim();
@@ -45,13 +37,13 @@ document.addEventListener("change", (e) => {
     return;
   }
   const key = {
-    date: isT ? "due" : "date",
-    s: isT ? "time" : "start",
+    date: "date",
+    s: "start",
     e: "end",
     title: "title",
-    course: "course",
     note: "note",
   }[f];
+  if (!key) return;
   if ((f === "date" && !reD.test(v)) || (f === "title" && !v)) {
     t.value = o[key] || "";
     return;
@@ -61,34 +53,28 @@ document.addEventListener("change", (e) => {
     return;
   }
   if ((o[key] || "") === v) return;
-  if (!isT) {
-    /* 開始日を後ろに動かしたときの終了日クリア、開始時刻を空にしたときの終了時刻クリア以外はモーダルと同一の検証を行う */
-    const cand = Object.assign({}, o, { [key]: v });
-    if (f === "date") {
-      if (cand.repeat && cand.until && cand.until < v) cand.until = "";
-      if (!cand.repeat && cand.endDate && cand.endDate <= v) cand.endDate = "";
-    }
-    if (f === "s" && !v && (cand.repeat || !(cand.endDate > cand.date))) cand.end = "";
-    const err = validateEv(cand);
-    if (err) {
-      t.value = o[key] || "";
-      toast(err.msg, false);
-      return;
-    }
+  /* 開始日を後ろに動かしたときの終了日クリア、開始時刻を空にしたときの終了時刻クリア以外はモーダルと同一の検証を行う */
+  const cand = Object.assign({}, o, { [key]: v });
+  if (f === "date") {
+    if (cand.repeat && cand.until && cand.until < v) cand.until = "";
+    if (!cand.repeat && cand.endDate && cand.endDate <= v) cand.endDate = "";
+  }
+  if (f === "s" && !v && (cand.repeat || !(cand.endDate > cand.date))) cand.end = "";
+  const err = validateEv(cand);
+  if (err) {
+    t.value = o[key] || "";
+    toast(err.msg, false);
+    return;
   }
   snap();
-  const hadEnd = !isT && (o.repeat ? o.until : o.endDate),
-    hadEndT = !isT && o.end,
-    defTkTime = cf("taskTime") || "23:59";
-  o[key] = f === "s" && isT && !v ? defTkTime : v;
-  if (f === "s" && isT && !v) t.value = defTkTime;
-  if (!isT) {
-    fixEv(o);
-    const edEl = tr.querySelector('[data-f="ed"]');
-    if (edEl) edEl.value = (o.repeat ? o.until : o.endDate) || "";
-    const endEl = tr.querySelector('[data-f="e"]');
-    if (endEl) endEl.value = o.end || "";
-  }
+  const hadEnd = o.repeat ? o.until : o.endDate,
+    hadEndT = o.end;
+  o[key] = v;
+  fixEv(o);
+  const edEl = tr.querySelector('[data-f="ed"]');
+  if (edEl) edEl.value = (o.repeat ? o.until : o.endDate) || "";
+  const endEl = tr.querySelector('[data-f="e"]');
+  if (endEl) endEl.value = o.end || "";
   save();
   /* 開始日や開始時刻の変更に伴い、整合性のため終了日・終了時刻が消えた場合は明示的に知らせる */
   if (hadEnd && !(o.repeat ? o.until : o.endDate))
@@ -127,6 +113,7 @@ $("#lt").addEventListener("click", (e) => {
   const ae = e.target.closest("[data-addend]"),
     lc = e.target.closest("[data-lclr]");
   if (ae || lc) {
+    if (!isEditOn()) return;
     const tr = (ae || lc).closest("tr"),
       o = S.events.find((x) => x.id === tr.dataset.id);
     if (!o) return;
@@ -162,14 +149,14 @@ $("#lt").addEventListener("click", (e) => {
   }
   const b = e.target.closest("[data-ldel]");
   if (!b) return;
+  if (!isEditOn()) return;
   const tr = b.closest("tr"),
     rows = $$("#lt tr[data-id]"),
     ri = rows.indexOf(tr),
     /* 削除のあとは、次の行（なければ前の行）の削除ボタンへフォーカスを移す */
     nb = (rows[ri + 1] || rows[ri - 1] || {}).dataset;
   snap();
-  if (tr.dataset.lk === "task") S.tasks = S.tasks.filter((x) => x.id !== tr.dataset.id);
-  else S.events = S.events.filter((x) => x.id !== tr.dataset.id);
+  S.events = S.events.filter((x) => x.id !== tr.dataset.id);
   b.blur();
   view.ltDown = false;
   save();
@@ -192,13 +179,12 @@ $("#lq").addEventListener("input", () => {
   view.lMax = LSTEP;
   view.lqT = setTimeout(rList, 120);
 });
-["lk", "lc", "lo", "lp"].forEach((i) =>
-  $("#" + i).addEventListener("change", () => {
-    view.lMax = LSTEP;
-    rList();
-  }),
-);
+$("#lp").addEventListener("change", () => {
+  view.lMax = LSTEP;
+  rList();
+});
 $("#l-edit").addEventListener("click", () => {
+  if (!isEditOn()) return;
   view.lEdit = !view.lEdit;
   keepFocus(rList);
 });
@@ -210,9 +196,6 @@ $("#lt").addEventListener("click", (e) => {
   }
   if (e.target.id === "l-clear") {
     $("#lq").value = "";
-    $("#lk").value = "";
-    $("#lc").value = "";
-    $("#lo").checked = false;
     view.lMax = LSTEP;
     rList();
     $("#lq").focus();

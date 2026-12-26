@@ -277,7 +277,6 @@ $("#cl-go").onclick = () => {
       pruneOvr();
       orphanAtt().forEach((k) => delete S.att[k]);
       save();
-      pruneNotified();
       toast("予定" + ne + "件・課題" + nt + "件などを削除しました", true);
     },
     null,

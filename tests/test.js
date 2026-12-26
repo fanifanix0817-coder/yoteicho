@@ -21,6 +21,44 @@ setTimeout(async () => {
   const T = dom.window.__YT, doc = dom.window.document;
   if (!T || typeof T !== "object") { console.log("NG  テスト用の入口が見つからない"); process.exit(1); }
 
+  // 既定は編集オフ・課題/通知/右欄削除の確認
+  {
+    const defEditOff = T.isEditOn() === false && doc.body.dataset.edit === "off";
+    const noRemovedUi =
+      !doc.querySelector("#today-side-tt") &&
+      !doc.querySelector("#soon") &&
+      !doc.querySelector("#imp") &&
+      !doc.querySelector("#tm-wrap") &&
+      !doc.querySelector("#v-tasks") &&
+      !doc.querySelector("#notif-row") &&
+      !doc.querySelector('#nav a[href="#tasks"]');
+    T.S.terms[0].classes["mon-1"] = { name: "閲覧科目", color: T.COLS[0] };
+    dom.window.location.hash = "#timetable";
+    T.route();
+    const recolorVisibleWhenOff = doc.querySelector("#tt-recolor").hidden === false;
+    T.openMd("event", null, "2026-12-05");
+    const blockedNewWhenOff = !doc.querySelector("#ov").classList.contains("on");
+    doc.querySelector('[data-cell="t1|mon-1"]').click();
+    const viewOnlyNoEditBtn =
+      doc.querySelector("#ov").classList.contains("on") &&
+      doc.querySelector("#md-h").textContent.includes("閲覧科目") &&
+      !doc.querySelector("#f-edit") &&
+      !!doc.querySelector("#f-x");
+    T.closeMd(true);
+    delete T.S.terms[0].classes["mon-1"];
+    dom.window.location.hash = "#today";
+    T.route();
+    eq("既定編集オフ・課題/通知/右欄削除・閲覧のみモーダル・色振り直し常時表示", [
+      defEditOff,
+      noRemovedUi,
+      recolorVisibleWhenOff,
+      blockedNewWhenOff,
+      viewOnlyNoEditBtn,
+    ], [true, true, true, true, true]);
+    T.S.cfg = Object.assign({}, T.S.cfg, { editMode: true });
+    T.render();
+  }
+
   // 祝日・日付・時刻・URLリンク化・HTMLエスケープ
   const h26 = T.holidays(2026), h27 = T.holidays(2027);
   eq("祝日計算と範囲外ガード", [
@@ -163,25 +201,24 @@ setTimeout(async () => {
     delete T.S.att["物理"];
     delete T.S.att["物理演習"];
 
+    // 既存タスクデータは norm() で壊れず保持される
     const savedT = T.S.tasks;
     T.S.tasks = [
       { id: "ovt", title: "朝の課題", due: "2026-12-02", time: "09:00", done: false },
       { id: "tdt", title: "夕方の課題", due: "2026-12-02", time: "17:00", done: false },
     ];
-    T.rTasks();
-    const grps = [...doc.querySelectorAll("#tl .grp")].map((el) => el.textContent);
-    eq("当日時刻超過は期限切れグループ", grps, ["期限切れ（1）", "今日（1）"]);
-    T.openMd("task", "tdt");
-    doc.querySelector("#f-done").click();
-    const afterDone = [T.S.tasks[1].done, !!doc.querySelector("#toast").inert];
+    const keptTasks = T.norm(T.S).tasks.length === 2;
+    T.S.events.push({ id: "evInert", title: "確認予定", date: "2026-12-02" });
+    T.openMd("event", "evInert");
+    const toastInertWhenOpen = !!doc.querySelector("#toast").inert;
     T.closeMd();
-    const afterCloseInert = !!doc.querySelector("#toast").inert;
-    doc.querySelector("#undo").click();
-    eq("モーダル表示中はトーストもinertで閉じ込め、閉じた後に元に戻せる", [afterDone, afterCloseInert, T.S.tasks[1].done], [
-      [true, true],
-      false,
-      false,
-    ]);
+    const toastActiveWhenClosed = !doc.querySelector("#toast").inert;
+    T.S.events = T.S.events.filter((e) => e.id !== "evInert");
+    eq("既存課題データ互換保持・モーダル表示中はトーストもinertで閉じ込める", [
+      keptTasks,
+      toastInertWhenOpen,
+      toastActiveWhenClosed,
+    ], [true, true, true]);
     T.S.tasks = savedT;
   }
 
@@ -245,19 +282,18 @@ setTimeout(async () => {
     T.gset({ tok: "", id: "", auto: false });
   }
 
-  // .ics の改行・75バイト折り返し・インジェクション対策
+  // .ics の改行・75バイト折り返し・インジェクション対策（VALARM 通知は出力しない）
   {
-    const savedAl = T.S.cfg.al1;
     T.S.tasks.push({ id: "t1\r\nINJECT:1", title: "とても長い件名の課題".repeat(6), note: "a\rb", due: "2026-12-10", time: "17:00", done: false });
-    T.S.cfg.al1 = "-P1D\r\nBAD:1";
     const icsRaw = T.icsText({ ev: true, tk: true, cl: false }).text, ics = icsRaw.split("\r\n");
-    eq(".ics 折り返し・整合性・改行無害化", [
+    eq(".ics 折り返し・整合性・改行無害化・通知なし", [
       Math.max(...ics.map((l) => Buffer.byteLength(l))) <= 75,
       ics.filter((l) => l === "BEGIN:VEVENT").length === ics.filter((l) => l === "END:VEVENT").length,
-      icsRaw.includes("INJECT:1"), icsRaw.includes("BAD:1"), icsRaw.includes("a\\nb"),
+      icsRaw.includes("INJECT:1"),
+      icsRaw.includes("BEGIN:VALARM"),
+      icsRaw.includes("a\\nb"),
     ], [true, true, false, false, true]);
     T.S.tasks = T.S.tasks.filter((t) => !t.id.startsWith("t1\r\n"));
-    T.S.cfg.al1 = savedAl;
   }
 
   // タイムスケジュールモード：正規化・重なり配置・モード切替とデータ保持・.ics・JSONマージ
@@ -328,9 +364,10 @@ setTimeout(async () => {
     T.route();
   }
 
-  // 監査修正の回帰確認：モーダル不正入力の無言消去防止・31日超孤立防止・通知非対応行非表示・Gist手動上書き確認
+  // 監査修正の回帰確認：モーダル不正入力の無言消去防止・31日超孤立防止・Gist手動上書き確認
   {
     const savedS = JSON.parse(JSON.stringify(T.S));
+    T.S.cfg = Object.assign({}, T.S.cfg, { editMode: true });
     T.openMd("event", null, "2026-12-10");
     doc.querySelector("#f-title").value = "検証予定";
     doc.querySelector("#f-edate").value = "2026-12-09";
@@ -364,13 +401,12 @@ setTimeout(async () => {
     T.closeMd();
     T.gset({ tok: "", id: "", auto: false });
 
-    eq("無言消去・孤立・通知非対応行・手動上書き確認", [
+    eq("無言消去・孤立・手動上書き確認", [
       rejectedBadEnd,
       rejectedNoStart,
       rejectedOrphan,
-      doc.querySelector("#notif-row").hidden,
       askedOverwrite,
-    ], [true, true, true, true, true]);
+    ], [true, true, true, true]);
     T.S = T.norm(savedS);
     T.route();
   }
@@ -488,6 +524,7 @@ setTimeout(async () => {
         },
       ],
     });
+    T.S.cfg = Object.assign({}, T.S.cfg, { editMode: true });
     T.openMd("sched-event", "sc31", null, { edit: true });
     doc.querySelector("#f-edate").value = "2026-12-20";
     doc.querySelector("#md").dispatchEvent(new dom.window.Event("submit", { cancelable: true }));
@@ -549,46 +586,10 @@ setTimeout(async () => {
       T.holidays(2019),
     ], ["海の日", "スポーツの日", "山の日", "海の日", "スポーツの日", "山の日", "振替休日", {}]);
 
-    // 8. 課題完了時に閉じた<details>内へフォーカスが落ちない（2件時・最後の1件時・今日の迫っている締切）
-    T.S = T.norm({
-      v: T.DATA_V,
-      tasks: [
-        { id: "fk1", title: "課題1", due: "2026-12-03", time: "12:00", done: false },
-        { id: "fk2", title: "課題2", due: "2026-12-04", time: "12:00", done: false },
-      ],
-    });
+    // 8. 課題ビューが削除され #tasks にアクセスしても today にフォールバックする
     dom.window.location.hash = "#tasks";
     T.route();
-    const cb1 = doc.querySelector('#tl [data-chk="fk1"]');
-    cb1.focus();
-    cb1.checked = true;
-    cb1.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
-    const activeAfterDone = doc.activeElement;
-    // 最後の1件を完了→完了した課題のsummaryへ移りBODYに落ちない
-    const cb2 = doc.querySelector('#tl [data-chk="fk2"]');
-    cb2.focus();
-    cb2.checked = true;
-    cb2.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
-    const activeAfterLast = doc.activeElement;
-    const doneAria = doc.querySelector('#tl [data-chk="fk2"]')?.getAttribute("aria-label") || "";
-    // 今日画面「迫っている締切」の最後の1件完了でもBODYに落ちない
-    T.S = T.norm({
-      v: T.DATA_V,
-      tasks: [{ id: "fk3", title: "課題3", due: "2026-12-03", time: "12:00", done: false }],
-    });
-    dom.window.location.hash = "#today";
-    T.route();
-    const cb3 = doc.querySelector('#soon [data-chk="fk3"]');
-    cb3.focus();
-    cb3.checked = true;
-    cb3.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
-    const activeAfterSoonLast = doc.activeElement;
-    eq("課題完了後のフォーカス維持（2件・最後の1件・今日画面）とaria-label切替", [
-      !!activeAfterDone && activeAfterDone !== doc.body && activeAfterDone.getAttribute("data-chk") === "fk2",
-      !!activeAfterLast && activeAfterLast.tagName === "SUMMARY",
-      doneAria.includes("未完了に戻す"),
-      !!activeAfterSoonLast && activeAfterSoonLast !== doc.body,
-    ], [true, true, true, true]);
+    eq("#tasks アクセス時は today へフォールバック", doc.body.dataset.view, "today");
 
     // 9. 深夜23:50〜23:59の次スロット・ダイアログ表示中の自動pull抑止・クオーター名のみの非空判定・開始=終了予定の.icsとフォーム拒否
     const scLate = {
@@ -608,6 +609,7 @@ setTimeout(async () => {
     T.S = T.norm({
       v: T.DATA_V,
       updatedAt: 500,
+      cfg: { editMode: true },
       terms: [{ id: "t1", name: "秋クオーター", start: "2026-10-01", end: "2026-12-31", classes: {} }],
       events: [{ id: "same1", title: "同時刻予定", date: "2026-12-05", start: "10:00", end: "10:00" }],
     });
@@ -668,16 +670,8 @@ setTimeout(async () => {
     // 10-1. 授業編集モーダル内の課題ボタン・課題行遷移と確認キャンセルでの未保存入力保護
     T.S = T.norm({
       v: T.DATA_V,
-      terms: [
-        {
-          id: "t1",
-          name: "Q1",
-          start: "2026-10-01",
-          end: "2026-12-31",
-          classes: { "mon-1": { name: "解析学", room: "101", teacher: "山田", memo: "", color: "#2f6fd6" } },
-        },
-      ],
-      tasks: [{ id: "ct1", title: "解析レポート", course: "解析学", due: "2026-12-10", time: "23:59", done: false }],
+      cfg: { editMode: true },
+      terms: [{ id: "t1", name: "3Q", start: "2026-10-01", end: "2026-12-31", classes: { "mon-1": { name: "解析学", color: "#2b63a8" } } }],
       schedules: [
         {
           id: "sc1",
@@ -688,17 +682,6 @@ setTimeout(async () => {
         },
       ],
     });
-    T.openMd("class", "t1|mon-1", null, { edit: true });
-    doc.querySelector("#f-room").value = "変更中202";
-    doc.querySelector("#f-memo").value = "電卓持参";
-    doc.querySelector('#md [data-new="task"]').click();
-    const openedSubTask = doc.querySelector("#md-h").textContent.includes("課題を追加");
-    doc.querySelector("#f-x").click();
-    const restoredAfterNew = [doc.querySelector("#f-room")?.value, doc.querySelector("#f-memo")?.value];
-    doc.querySelector('#md [data-k="task"][data-id="ct1"]').click();
-    doc.querySelector("#f-x").click();
-    const restoredAfterView = [doc.querySelector("#f-room")?.value, doc.querySelector("#f-memo")?.value];
-    T.closeMd(true);
     // タイムスケジュールイベント削除の確認キャンセルで編集中の名前が戻る
     T.openMd("sched-event", "sc1", null, { edit: true });
     doc.querySelector("#f-title").value = "合宿（編集中）";
@@ -707,13 +690,10 @@ setTimeout(async () => {
     doc.querySelector("#f-x").click();
     const restoredSchedEv = doc.querySelector("#f-title")?.value;
     T.closeMd(true);
-    eq("モーダル子遷移・削除確認キャンセルで未保存入力が保持される", [
-      openedSubTask,
-      restoredAfterNew,
-      restoredAfterView,
+    eq("削除確認キャンセルで未保存入力が保持される", [
       confirmShown,
       restoredSchedEv,
-    ], [true, ["変更中202", "電卓持参"], ["変更中202", "電卓持参"], true, "合宿（編集中）"]);
+    ], [true, "合宿（編集中）"]);
 
     // 10-2. タイムスケジュール項目の 24:00 が編集保存で 23:59 に丸められない
     T.openMd("sched-item", "sc1|si1", null, { edit: true });
@@ -725,6 +705,7 @@ setTimeout(async () => {
     // 10-3. 一覧のその場編集で開始時刻=終了時刻・開始空で終了時刻のみを拒否（モーダルと統一）
     T.S = T.norm({
       v: T.DATA_V,
+      cfg: { editMode: true },
       events: [
         { id: "le1", title: "会議", date: "2026-12-05", start: "10:00", end: "11:00" },
         { id: "le2", title: "終日予定", date: "2026-12-06", start: "", end: "" },
@@ -840,6 +821,7 @@ setTimeout(async () => {
         },
       ],
     });
+    T.S.cfg = Object.assign({}, T.S.cfg, { editMode: true });
     T.openMd("event", "rep1", null, { edit: true });
     const dupBtn = doc.createElement("button");
     dupBtn.id = "f-dup";
@@ -888,6 +870,8 @@ setTimeout(async () => {
     ], [true, true, true, true, true, true, true, true]);
 
     // 10-8. 週・月・今日の追加導線統一（週の個別＋・月下の重複ボタンなし、ヘッダー追加で選択日を自動引き継ぎ）
+    T.S.cfg = Object.assign({}, T.S.cfg, { editMode: true });
+    T.render();
     dom.window.location.hash = "#week";
     T.route();
     const weekHasAddBtn = !!doc.querySelector("#wk .wadd");
@@ -898,15 +882,11 @@ setTimeout(async () => {
     doc.querySelector('header [data-new="event"]').click();
     const calInheritedDate = doc.querySelector("#f-date")?.value;
     T.closeMd(true);
-    doc.querySelector('header [data-new="task"]').click();
-    const calInheritedDue = doc.querySelector("#f-date")?.value;
-    T.closeMd(true);
     eq("週・月の重複追加ボタン排除とヘッダー追加での選択日引き継ぎ", [
       weekHasAddBtn,
       calHasBottomAdd,
       calInheritedDate,
-      calInheritedDue,
-    ], [false, false, "2026-12-18", "2026-12-18"]);
+    ], [false, false, "2026-12-18"]);
 
     // 11. 追加コードレビュー修正の回帰テスト
     // 11-1. IME変換中の Escape でモーダルが閉じず、一覧編集の変換確定 Enter で blur しない
@@ -921,6 +901,7 @@ setTimeout(async () => {
     // 11-2. 複数日の終日予定は「進行中」にならず現在時刻線を消さない・nowbarクリックでagOffが今日へ戻る・日またぎ閲覧に「翌」表示・終了日min予防
     T.S = T.norm({
       v: T.DATA_V,
+      cfg: { editMode: true },
       events: [
         { id: "all3", title: "学園祭期間", date: "2026-12-01", endDate: "2026-12-03" },
         { id: "ovView", title: "夜間メンテ", date: "2026-12-05", start: "22:00", end: "02:00" },
@@ -966,10 +947,12 @@ setTimeout(async () => {
       att: { 線形代数: { a: 1, l: 0, max: 4 } },
       ovr: { "2026-12-02|wed-2": { room: "305" } },
     });
+    T.S.cfg = Object.assign({}, T.S.cfg, { editMode: true });
     T.openMd("class", "t1|wed-2", null, { edit: true });
     doc.querySelector('#md [data-att="a"][data-d="1"]').click();
     doc.querySelector("#f-x").click();
     const attAfterCancel = T.S.att["線形代数"].a;
+    T.S.cfg = Object.assign({}, T.S.cfg, { editMode: true });
     T.openMd("class", "t1|wed-2", null, { edit: true });
     doc.querySelector('#md [data-att="a"][data-d="1"]').click();
     doc.querySelector("#f-amax").value = "";
@@ -1211,7 +1194,7 @@ setTimeout(async () => {
       new Set(q1Cols).size === 6 && !q1Cols.includes("#646b75"),
     ], [true, true, true, true, true]);
 
-    // 11-6. 時間割編集モードの「色を振り直す」巡回＆Undo・週画面の別週既定日・カレンダー月移動の選択日追従
+    // 11-6. 時間割の「色を振り直す」ボタン（編集オフでも常時表示）巡回＆Undo・週画面の別週既定日・カレンダー月移動の選択日追従
     T.S = T.norm({
       v: T.DATA_V,
       terms: [
@@ -1231,9 +1214,8 @@ setTimeout(async () => {
     });
     dom.window.location.hash = "#timetable";
     T.route();
-    const hiddenInViewMode = doc.querySelector("#tt-recolor").hidden === true;
-    doc.querySelector("#tt-edit").click();
-    const visibleInEditMode = doc.querySelector("#tt-recolor").hidden === false;
+    const visibleWhenEditOff = doc.querySelector("#tt-recolor").hidden === false;
+    const editBtnHiddenWhenOff = doc.querySelector("#tt-edit").hidden === true;
     const snapCols = () =>
       ["mon-1", "mon-2", "tue-1", "tue-2"].map((k) => T.S.terms[0].classes[k].color).join(",");
     const c0 = snapCols();
@@ -1246,9 +1228,10 @@ setTimeout(async () => {
     const fixedKept = T.S.terms[0].classes["mon-1"].color === T.COLS[0];
     doc.querySelector("#undo").click();
     const undoneToC2 = snapCols() === c2;
-    doc.querySelector("#tt-edit").click();
 
     // 週画面：今週は今日（2026-12-02）、来週へ移動したらその週の初日（2026-12-06）を引き継ぐ
+    T.S.cfg = Object.assign({}, T.S.cfg, { editMode: true });
+    T.render();
     dom.window.location.hash = "#week";
     T.view.wk0 = null;
     T.route();
@@ -1269,8 +1252,8 @@ setTimeout(async () => {
     doc.querySelector("#prev").click();
     const decSel = T.view.sel;
 
-    eq("時間割の配色巡回ボタン・週の別週既定日・カレンダー月移動の選択日追従", [
-      hiddenInViewMode && visibleInEditMode,
+    eq("時間割の配色巡回ボタン（編集オフでも表示）・週の別週既定日・カレンダー月移動の選択日追従", [
+      visibleWhenEditOff && editBtnHiddenWhenOff,
       new Set([c0, c1, c2, c3]).size >= 3,
       fixedKept,
       undoneToC2,

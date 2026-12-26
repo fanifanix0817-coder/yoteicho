@@ -42,27 +42,17 @@ $("#md").addEventListener("click", (e) => {
     return;
   }
   if (e.target.id === "f-x") closeMd();
-  if (e.target.id === "f-edit" && dlg.cur) {
+  if (e.target.id === "f-edit" && dlg.cur && isEditOn()) {
     openMd(dlg.cur.kind, dlg.cur.id, null, { ds: dlg.cur.ds, edit: true });
     return;
   }
-  if (e.target.id === "f-done" && dlg.cur && dlg.cur.kind === "task") {
-    const x = S.tasks.find((t) => t.id === dlg.cur.id);
-    if (!x) return;
-    snap();
-    x.done = !x.done;
-    save();
-    openMd("task", x.id, null, { ds: dlg.cur.ds });
-    toast(x.done ? "「" + x.title + "」を完了にしました" : "未完了に戻しました", true);
-    return;
-  }
-  if (e.target.id === "f-del") del();
+  if (e.target.id === "f-del" && isEditOn()) del();
   if (e.target.id === "f-alt" && dlg.cur && dlg.cur.alt) {
     const f = dlg.cur.alt;
     closeMd(true);
     f();
   }
-  if (e.target.id === "f-skip" && dlg.cur) {
+  if (e.target.id === "f-skip" && dlg.cur && isEditOn()) {
     const ev = S.events.find((x) => x.id === dlg.cur.id),
       ds = dlg.cur.ds;
     if (!ev) return;
@@ -72,7 +62,7 @@ $("#md").addEventListener("click", (e) => {
     save();
     toast(jd(ds) + "の回を削除しました", true);
   }
-  if (e.target.id === "f-dup-sc" && dlg.cur && dlg.cur.kind === "sched-item") {
+  if (e.target.id === "f-dup-sc" && dlg.cur && dlg.cur.kind === "sched-item" && isEditOn()) {
     const [scId, itId] = String(dlg.cur.id || "").split("|"),
       sc = (S.schedules || []).find((x) => x.id === scId),
       it = sc && sc.items.find((x) => x.id === itId);
@@ -90,38 +80,23 @@ $("#md").addEventListener("click", (e) => {
     toast(jd(nd) + "に複製しました", true);
     return;
   }
-  if (e.target.id === "f-dup" && dlg.cur) {
+  if (e.target.id === "f-dup" && dlg.cur && isEditOn()) {
     const { kind, id } = dlg.cur;
+    if (kind !== "event") return;
     snap();
-    let msg = "";
-    if (kind === "task") {
-      const t = S.tasks.find((x) => x.id === id);
-      if (!t) return;
-      const n = Object.assign({}, t, {
+    const v = S.events.find((x) => x.id === id);
+    if (!v) return;
+    const n = fixEv(
+      Object.assign({}, v, {
         id: uid(),
-        due: addD(t.due, 7),
-        plan: t.plan ? addD(t.plan, 7) : "",
-        done: false,
-        status: "",
-      });
-      S.tasks.push(n);
-      msg = jd(n.due) + "締切で複製しました";
-    }
-    if (kind === "event") {
-      const v = S.events.find((x) => x.id === id);
-      if (!v) return;
-      const n = fixEv(
-        Object.assign({}, v, {
-          id: uid(),
-          date: addD(v.date, 7),
-          endDate: v.endDate ? addD(v.endDate, 7) : "",
-          until: v.repeat && v.until ? addD(v.until, 7) : v.until,
-          skip: [],
-        }),
-      );
-      S.events.push(n);
-      msg = jd(n.date) + "に複製しました";
-    }
+        date: addD(v.date, 7),
+        endDate: v.endDate ? addD(v.endDate, 7) : "",
+        until: v.repeat && v.until ? addD(v.until, 7) : v.until,
+        skip: [],
+      }),
+    );
+    S.events.push(n);
+    const msg = jd(n.date) + "に複製しました";
     closeMd();
     save();
     toast(msg, true);
@@ -177,44 +152,6 @@ const mdBadField = (fid, msg) => {
   }
   toast(msg, false);
 };
-function saveTaskForm(id) {
-  const old = S.tasks.find((t) => t.id === id) || {};
-  const title = mdVal("f-title");
-  const due = mdVal("f-date");
-  const plan = mdVal("f-plan");
-  const tmVal = mdVal("f-time");
-  if (!title) {
-    mdBadField("f-title", "内容が空欄です。課題の内容を入力してください");
-    return false;
-  }
-  if (!reD.test(due)) {
-    mdBadField("f-date", "締切日の形式が正しくありません。日付を選び直してください");
-    return false;
-  }
-  if (tmVal && !reT.test(tmVal)) {
-    mdBadField("f-time", "締切時刻の形式が正しくありません");
-    return false;
-  }
-  if (plan && !reD.test(plan)) {
-    mdBadField("f-plan", "作業予定日の形式が正しくありません。日付を選び直してください");
-    return false;
-  }
-  snap();
-  const o = {
-    id: id || uid(),
-    title,
-    course: mdVal("f-course"),
-    due,
-    time: tmVal || cf("taskTime") || "23:59",
-    note: mdVal("f-note"),
-    status: mdVal("f-st") === "doing" ? "doing" : "",
-    plan,
-    done: old.done || false,
-  };
-  const i = S.tasks.findIndex((t) => t.id === o.id);
-  i < 0 ? S.tasks.push(o) : (S.tasks[i] = o);
-  return { ok: true };
-}
 function saveEventForm(id) {
   const old = S.events.find((x) => x.id === id) || {};
   const cand = {
@@ -386,7 +323,6 @@ function saveSchedItemForm(id) {
   return { ok: true };
 }
 const FORM_SAVERS = {
-  task: saveTaskForm,
   event: saveEventForm,
   class: saveClassForm,
   "sched-event": saveSchedEventForm,
@@ -401,6 +337,7 @@ $("#md").addEventListener("submit", (e) => {
     f();
     return;
   }
+  if (!isEditOn()) return;
   const saver = FORM_SAVERS[dlg.cur.kind];
   if (!saver) return;
   const res = saver(dlg.cur.id);

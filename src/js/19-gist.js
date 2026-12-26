@@ -260,7 +260,6 @@ async function gPull(auto, ignoreSel) {
     }
     gset(upd);
     render();
-    notifySoon();
     const hadMigNote = !!migNote;
     showMigNote();
     gst("取り込みました（" + nowHM() + "）", true);

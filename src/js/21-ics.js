@@ -39,7 +39,6 @@ function icsText(opt) {
       clean = rawS.replace(/[^A-Za-z0-9._-]/g, "");
     return clean && clean === rawS ? clean : (clean ? clean + "-" : "u-") + uidHash(rawS);
   };
-  const reTrig = /^-P(?:T\d+[HMS]|\d+D)$/;
   const dd = (ds) => ds.replace(/-/g, ""),
     dt = (ds, hm) =>
       hm === "24:00"
@@ -90,7 +89,7 @@ function icsText(opt) {
       ve("e-" + e.id, e.title, ln);
       cnt.ev++;
     });
-  /* 課題の締切（未完了のみ・アラーム付き） */
+  /* 課題の締切（未完了のみ。既存データ互換用） */
   if (opt.tk)
     S.tasks
       .filter((t) => !t.done)
@@ -100,17 +99,6 @@ function icsText(opt) {
           ln = ["DTSTART;" + dt(t.due, tm), "DTEND;" + dt(t.due, endTm)];
         const d = [t.course, t.note].filter(Boolean).join("\n");
         if (d) ln.push("DESCRIPTION:" + tx(d));
-        [cf("al1"), cf("al2")]
-          .filter((g, i, a) => g && reTrig.test(g) && a.indexOf(g) === i)
-          .forEach((g) =>
-            ln.push(
-              "BEGIN:VALARM",
-              "ACTION:DISPLAY",
-              "DESCRIPTION:" + tx("締切：" + t.title),
-              "TRIGGER:" + g,
-              "END:VALARM",
-            ),
-          );
         ve("t-" + t.id, "締切：" + t.title, ln);
         cnt.tk++;
       });

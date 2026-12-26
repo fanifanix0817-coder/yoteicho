@@ -1,6 +1,7 @@
 /* 設定値の読み出し（cf）と見た目の適用（S.cfg は端末間で共有、強調色・紙色・文字の大きさ・明るさのうち端末表示はこの端末だけ） */
 const CFG0 = {
   mode: "timetable",
+  editMode: false,
   schedId: "",
   cell: "bar",
   start: "today",
@@ -9,22 +10,15 @@ const CFG0 = {
   hol: true,
   gaps: true,
   gapMin: 30,
-  tmr: true,
-  imp: true,
-  soonDays: 14,
-  hotDays: 2,
-  taskTime: "23:59",
   evLen: 60,
   examOff: true,
   preOff: true,
   room: true,
   we: "auto",
-  notifyH: 24,
-  al1: "-P1D",
-  al2: "-PT3H",
 };
 const cf = (k) => (S && S.cfg && S.cfg[k] !== undefined && S.cfg[k] !== null ? S.cfg[k] : CFG0[k]);
 const isSchedMode = () => cf("mode") === "schedule";
+const isEditOn = () => !!cf("editMode");
 const loc = (k) => {
   try {
     return localStorage.getItem(LK + "-" + k) || "";
@@ -60,12 +54,13 @@ const ACC = {
 /* 見た目の設定。描き直しのたびに呼ばれるので、設定が前回と同じなら何もしない（スタイルの計算を繰り返さない） */
 let lookKey = "";
 function applyLook() {
-  const key = [cf("mode"), cf("accent"), cf("cell"), loc("theme"), loc("fs"), loc("paper"), loc("dens")].join("|");
+  const key = [cf("mode"), cf("editMode"), cf("accent"), cf("cell"), loc("theme"), loc("fs"), loc("paper"), loc("dens")].join("|");
   if (key === lookKey) return;
   lookKey = key;
   document.body.dataset.mode = isSchedMode() ? "schedule" : "timetable";
+  document.body.dataset.edit = isEditOn() ? "on" : "off";
   const fab = $("#fab");
-  if (fab) fab.setAttribute("aria-label", isSchedMode() ? "項目を追加" : "予定・課題を追加");
+  if (fab) fab.setAttribute("aria-label", isSchedMode() ? "項目を追加" : "予定を追加");
   const r = document.documentElement,
     a = ACC[cf("accent")] || ACC.shu;
   r.style.setProperty("--shu", "light-dark(" + a[0] + "," + a[1] + ")");
