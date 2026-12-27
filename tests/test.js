@@ -21,9 +21,10 @@ setTimeout(async () => {
   const T = dom.window.__YT, doc = dom.window.document;
   if (!T || typeof T !== "object") { console.log("NG  テスト用の入口が見つからない"); process.exit(1); }
 
-  // 既定は編集オフ・課題/通知/右欄削除の確認
+  // 既定は編集オフ・科目詳細オフ・課題/通知/右欄削除の確認
   {
     const defEditOff = T.isEditOn() === false && doc.body.dataset.edit === "off";
+    const defClassDetailOff = T.isClassDetailOn() === false;
     const noRemovedUi =
       !doc.querySelector("#today-side-tt") &&
       !doc.querySelector("#soon") &&
@@ -39,22 +40,32 @@ setTimeout(async () => {
     T.openMd("event", null, "2026-12-05");
     const blockedNewWhenOff = !doc.querySelector("#ov").classList.contains("on");
     doc.querySelector('[data-cell="t1|mon-1"]').click();
+    const blockedClassDetailWhenOff =
+      doc.querySelector('[data-cell="t1|mon-1"]').tagName === "DIV" &&
+      !doc.querySelector("#ov").classList.contains("on");
+    T.S.cfg = Object.assign({}, T.S.cfg, { classDetail: true });
+    T.render();
+    doc.querySelector('[data-cell="t1|mon-1"]').click();
     const viewOnlyNoEditBtn =
+      doc.querySelector('[data-cell="t1|mon-1"]').tagName === "BUTTON" &&
       doc.querySelector("#ov").classList.contains("on") &&
       doc.querySelector("#md-h").textContent.includes("閲覧科目") &&
       !doc.querySelector("#f-edit") &&
       !!doc.querySelector("#f-x");
     T.closeMd(true);
     delete T.S.terms[0].classes["mon-1"];
+    T.S.cfg = {};
     dom.window.location.hash = "#today";
     T.route();
-    eq("既定編集オフ・課題/通知/右欄削除・閲覧のみモーダル・色振り直し常時表示", [
+    eq("既定編集オフ・科目詳細オフ・課題/通知/右欄削除・閲覧のみモーダル・色振り直し常時表示", [
       defEditOff,
+      defClassDetailOff,
       noRemovedUi,
       recolorVisibleWhenOff,
       blockedNewWhenOff,
+      blockedClassDetailWhenOff,
       viewOnlyNoEditBtn,
-    ], [true, true, true, true, true]);
+    ], [true, true, true, true, true, true, true]);
     T.S.cfg = Object.assign({}, T.S.cfg, { editMode: true });
     T.render();
   }
@@ -1313,6 +1324,95 @@ setTimeout(async () => {
         false,
         [true, true, true, true],
       ]);
+      // 12-8. 科目のタップ詳細表示（既定オフ・設定でオンオフ、時間割編集モードと検索は維持）
+      T.S = T.norm({
+        v: T.DATA_V,
+        cfg: {},
+        events: [{ id: "cd-ev", title: "面談", date: "2026-12-02", start: "14:40", end: "15:10" }],
+        terms: [
+          {
+            id: "t1",
+            name: "3Q",
+            start: "2026-10-01",
+            end: "2026-12-31",
+            classes: { "wed-2": { name: "英語A4", room: "1101", teacher: "山田", color: T.COLS[0] } },
+          },
+        ],
+      });
+      dom.window.location.hash = "#today";
+      T.route();
+      const agClsOffEl = doc.querySelector('#ag [data-k="class"]');
+      agClsOffEl.click();
+      const agClsBlocked = !agClsOffEl.hasAttribute("role") && !agClsOffEl.hasAttribute("tabindex") && !doc.querySelector("#ov").classList.contains("on");
+      doc.querySelector('#ag [data-k="event"]').click();
+      const agEvOpens = doc.querySelector("#ov").classList.contains("on") && doc.querySelector("#md-h").textContent.includes("面談");
+      T.closeMd(true);
+      dom.window.location.hash = "#week";
+      T.route();
+      const wkClsOffEl = doc.querySelector('#wk [data-k="class"]');
+      wkClsOffEl.click();
+      const wkClsBlocked = !wkClsOffEl.hasAttribute("role") && !doc.querySelector("#ov").classList.contains("on");
+      dom.window.location.hash = "#calendar";
+      T.route();
+      const calCellOffEl = doc.querySelector('#sel-tt [data-cell="t1|wed-2"]');
+      calCellOffEl.click();
+      const calClsBlocked = calCellOffEl.tagName === "DIV" && !doc.querySelector("#ov").classList.contains("on");
+      // 検索結果からはオフ時でも詳細を開ける
+      T.openSearch();
+      doc.querySelector("#sq").value = "英語A4";
+      T.srch();
+      doc.querySelector('#sr [data-cell="t1|wed-2"]').click();
+      const srClsOpens = doc.querySelector("#ov").classList.contains("on") && doc.querySelector("#md-h").textContent.includes("英語A4");
+      T.closeMd(true);
+      // 時間割の編集モードではオフ時でもセルをタップして編集できる
+      T.S.cfg = Object.assign({}, T.S.cfg, { editMode: true });
+      dom.window.location.hash = "#timetable";
+      T.view.ttEdit = true;
+      T.route();
+      doc.querySelector('#tt [data-cell="t1|wed-2"]').click();
+      const ttEditOpens = doc.querySelector("#ov").classList.contains("on") && !!doc.querySelector("#f-title");
+      T.closeMd(true);
+      T.view.ttEdit = false;
+      // 設定画面のチェックボックスでオンにすると今日・週・時間割・カレンダーから開ける
+      dom.window.location.hash = "#prefs";
+      T.route();
+      const cdChk = doc.querySelector('#v-prefs [data-cfg="classDetail"]');
+      const cdChkInitOff = !!cdChk && cdChk.checked === false;
+      cdChk.checked = true;
+      cdChk.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
+      const cdOnAfterToggle = T.isClassDetailOn() === true;
+      dom.window.location.hash = "#today";
+      T.route();
+      const agClsOnEl = doc.querySelector('#ag [data-k="class"]');
+      agClsOnEl.click();
+      const agClsOpensOn = agClsOnEl.getAttribute("role") === "button" && doc.querySelector("#ov").classList.contains("on") && doc.querySelector("#md-h").textContent.includes("英語A4");
+      T.closeMd(true);
+      dom.window.location.hash = "#timetable";
+      T.route();
+      const ttCellOnEl = doc.querySelector('#tt [data-cell="t1|wed-2"]');
+      ttCellOnEl.click();
+      const ttClsOpensOn = ttCellOnEl.tagName === "BUTTON" && doc.querySelector("#ov").classList.contains("on") && doc.querySelector("#md-h").textContent.includes("英語A4");
+      T.closeMd(true);
+      dom.window.location.hash = "#calendar";
+      T.route();
+      const calCellOnEl = doc.querySelector('#sel-tt [data-cell="t1|wed-2"]');
+      calCellOnEl.click();
+      const calClsOpensOn = calCellOnEl.tagName === "BUTTON" && doc.querySelector("#ov").classList.contains("on");
+      T.closeMd(true);
+
+      eq("科目のタップ詳細表示（既定オフ・設定切替・編集モードと検索は維持）", [
+        agClsBlocked,
+        agEvOpens,
+        wkClsBlocked,
+        calClsBlocked,
+        srClsOpens,
+        ttEditOpens,
+        cdChkInitOff,
+        cdOnAfterToggle,
+        agClsOpensOn,
+        ttClsOpensOn,
+        calClsOpensOn,
+      ], [true, true, true, true, true, true, true, true, true, true, true]);
     }
 
     T.S = T.norm(savedS);

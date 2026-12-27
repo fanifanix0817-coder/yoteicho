@@ -63,7 +63,7 @@ const active = (pg) => pg.evaluate(() => {
 (async () => {
   const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || "/usr/bin/google-chrome", args: ["--no-sandbox"] });
   try {
-    /* 0. 既定（編集オフ）：閲覧のみ・色振り直し常時表示・削除UIなし */
+    /* 0. 既定（編集オフ・科目詳細オフ）：閲覧のみ・色振り直し常時表示・設定で科目詳細オンオフ */
     {
       const viewSeed = Object.assign({}, SEED, { cfg: {} });
       const { pg, errs } = await page(browser, { seed: viewSeed, hash: "#timetable" });
@@ -72,9 +72,29 @@ const active = (pg) => pg.evaluate(() => {
       eq("編集オフでヘッダー追加ボタンは非表示", await pg.isVisible('header [data-new="event"]'), false);
       await pg.click('[data-cell="t1|wed-2"]');
       await pg.waitForTimeout(80);
-      eq("閲覧モーダルは開き編集ボタンはない", [await pg.isVisible("#ov.on"), await pg.locator("#f-edit").count()], [true, 0]);
+      eq("既定は科目詳細オフで時間割タップしても開かない", await pg.isVisible("#ov.on"), false);
+      await pg.click('#nav a[href="#today"]');
+      await pg.waitForTimeout(80);
+      await pg.locator('#ag [data-k="class"]', { hasText: "英語A4" }).click();
+      await pg.waitForTimeout(80);
+      eq("既定は科目詳細オフで今日の科目タップしても開かない", await pg.isVisible("#ov.on"), false);
+      await pg.click('#nav a[href="#prefs"]');
+      await pg.waitForTimeout(80);
+      await pg.check('#v-prefs [data-cfg="classDetail"]');
+      await pg.waitForTimeout(80);
+      await pg.click('#nav a[href="#timetable"]');
+      await pg.waitForTimeout(80);
+      await pg.click('[data-cell="t1|wed-2"]');
+      await pg.waitForTimeout(80);
+      eq("科目詳細オンで閲覧モーダルが開き編集ボタンはない", [await pg.isVisible("#ov.on"), await pg.locator("#f-edit").count()], [true, 0]);
       await pg.keyboard.press("Escape");
-      eq("エラーなし（編集オフ閲覧）", errs, []);
+      await pg.click('#nav a[href="#today"]');
+      await pg.waitForTimeout(80);
+      await pg.locator('#ag [data-k="class"]', { hasText: "英語A4" }).click();
+      await pg.waitForTimeout(80);
+      eq("科目詳細オンで今日の科目タップでも開く", await pg.isVisible("#ov.on"), true);
+      await pg.keyboard.press("Escape");
+      eq("エラーなし（編集オフ・科目詳細切替）", errs, []);
     }
     /* 1. 予定を追加・編集・削除して、元に戻す */
     {
@@ -100,7 +120,7 @@ const active = (pg) => pg.evaluate(() => {
     }
     /* 2. ダイアログを開いている間は、Tab でダイアログの外へ出ない。閉じると元の場所へ戻る */
     {
-      const { pg } = await page(browser);
+      const { pg } = await page(browser, { seed: Object.assign({}, SEED, { cfg: { editMode: true, classDetail: true } }) });
       await pg.focus('header [data-new="event"]');
       await pg.keyboard.press("Enter");
       await pg.waitForTimeout(100);

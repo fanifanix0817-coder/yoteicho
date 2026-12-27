@@ -115,6 +115,7 @@ if (window.__YT === true)
     layoutDayBlocks,
     isSchedMode,
     isEditOn,
+    isClassDetailOn,
     route,
     rList,
     agendaHTML,

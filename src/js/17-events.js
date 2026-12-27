@@ -36,6 +36,7 @@ document.addEventListener("click", (e) => {
   const c = e.target.closest("[data-cell]");
   if (c) {
     const ed = isEditOn() && c.dataset.edit === "1";
+    if (!ed && !c.closest("#md") && !isClassDetailOn()) return;
     openMd("class", c.dataset.cell, null, { ds: c.dataset.ds, edit: ed });
     return;
   }
@@ -50,7 +51,10 @@ document.addEventListener("click", (e) => {
     return;
   }
   const it = e.target.closest("[data-k]");
-  if (it) openMd(it.dataset.k, it.dataset.id, null, { ds: it.dataset.ds, push: !!it.closest("#md") });
+  if (it) {
+    if (it.dataset.k === "class" && !it.closest("#md") && !isClassDetailOn()) return;
+    openMd(it.dataset.k, it.dataset.id, null, { ds: it.dataset.ds, push: !!it.closest("#md") });
+  }
 });
 document.addEventListener("compositionstart", () => {
   view.imeComp = true;

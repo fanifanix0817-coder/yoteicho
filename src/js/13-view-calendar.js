@@ -121,7 +121,8 @@ function rDayTT(ds, ix) {
     return;
   }
   const isT = ds === today(),
-    n = nowHM();
+    n = nowHM(),
+    tap = isClassDetailOn();
   box.innerHTML = html`<div class="dtt">${S.periods.slice(0, lastP).map(
     (p, i) => {
       const ck = k + "-" + (i + 1),
@@ -130,12 +131,17 @@ function rDayTT(ds, ix) {
         ov = S.ovr[ovk(ds, ck)] || {},
         cx = f && ov.cancel,
         now = isT && p.s <= n && n < p.e && !cx;
+      if (!f)
+        return html`<div class="dtr${now ? " nowp" : ""}"><div class="dtp"><b>${i + 1}</b><small>${p.s}</small><small>${p.e}</small></div><div class="cell emp"><span class="e">空き</span></div></div>`;
+      const cls = "cell f" + (now ? " now" : "") + (cx ? " cx" : ""),
+        col = (c && c.color) || "#888",
+        inner = html`${
+          cx ? html`<span class="bd">休講</span>` : now ? html`<span class="bd">授業中</span>` : ""
+        }<span class="n">${c.name}</span>${ov.room || c.room ? html`<span class="r">${ov.room ? ov.room + "（この日だけ）" : sr(c.room)}</span>` : ""}`;
       return html`<div class="dtr${now ? " nowp" : ""}"><div class="dtp"><b>${i + 1}</b><small>${p.s}</small><small>${p.e}</small></div>${
-        f
-          ? html`<button class="cell f${(now ? " now" : "") + (cx ? " cx" : "")}" data-cell="${term.id}|${ck}" data-ds="${ds}" style="--c:${(c && c.color) || "#888"}" aria-label="${i + 1}限 ${c.name}${cx ? " 休講" : ""}">${
-              cx ? html`<span class="bd">休講</span>` : now ? html`<span class="bd">授業中</span>` : ""
-            }<span class="n">${c.name}</span>${ov.room || c.room ? html`<span class="r">${ov.room ? ov.room + "（この日だけ）" : sr(c.room)}</span>` : ""}</button>`
-          : html`<div class="cell emp"><span class="e">空き</span></div>`
+        tap
+          ? html`<button class="${cls}" data-cell="${term.id}|${ck}" data-ds="${ds}" style="--c:${col}" aria-label="${i + 1}限 ${c.name}${cx ? " 休講" : ""}">${inner}</button>`
+          : html`<div class="${cls}" data-cell="${term.id}|${ck}" data-ds="${ds}" style="--c:${col}">${inner}</div>`
       }</div>`;
     },
   )}</div>`;

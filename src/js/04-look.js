@@ -2,6 +2,7 @@
 const CFG0 = {
   mode: "timetable",
   editMode: false,
+  classDetail: false,
   schedId: "",
   cell: "bar",
   start: "today",
@@ -19,6 +20,7 @@ const CFG0 = {
 const cf = (k) => (S && S.cfg && S.cfg[k] !== undefined && S.cfg[k] !== null ? S.cfg[k] : CFG0[k]);
 const isSchedMode = () => cf("mode") === "schedule";
 const isEditOn = () => !!cf("editMode");
+const isClassDetailOn = () => !!cf("classDetail");
 const loc = (k) => {
   try {
     return localStorage.getItem(LK + "-" + k) || "";

@@ -613,11 +613,13 @@ body[data-mode="timetable"] #v-today .grid2 {
   gap: 16px;
   padding: 13px 10px;
   border-bottom: 1px solid var(--line-s);
-  cursor: pointer;
   transition: background-color 0.1s;
 }
-.agenda li:hover,
-.agenda li:focus-visible {
+.agenda li[role="button"] {
+  cursor: pointer;
+}
+.agenda li[role="button"]:hover,
+.agenda li[role="button"]:focus-visible {
   background: var(--soft);
 }
 .t {
@@ -805,12 +807,14 @@ body[data-mode="timetable"] #v-today .grid2 {
   gap: 6px;
   padding: 5px 2px;
   border-bottom: 1px solid var(--line-s);
-  cursor: pointer;
   font-size: 0.84rem;
   line-height: 1.35;
 }
-.mini li:hover,
-.mini li:focus-visible {
+.mini li[role="button"] {
+  cursor: pointer;
+}
+.mini li[role="button"]:hover,
+.mini li[role="button"]:focus-visible {
   background: var(--soft);
 }
 .mini li.none {
@@ -1080,7 +1084,7 @@ body[data-mode="timetable"] #v-today .grid2 {
   text-align: left;
   overflow: hidden;
 }
-.cell:hover {
+button.cell:hover {
   background: var(--soft);
   border-color: transparent;
 }
@@ -1088,10 +1092,10 @@ body[data-mode="timetable"] #v-today .grid2 {
   border-left: 3px solid var(--cv, var(--c, var(--ink)));
   background: color-mix(in srgb, var(--cv, var(--c, var(--ink))) 4.5%, var(--bg));
 }
-.cell.f:hover {
+button.cell.f:hover {
   background: color-mix(in srgb, var(--cv, var(--c, var(--ink))) 12%, var(--bg));
 }
-.cell:active:not(:disabled) {
+button.cell:active:not(:disabled) {
   opacity: 0.78;
   transform: none;
 }

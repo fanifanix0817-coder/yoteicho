@@ -92,24 +92,32 @@ function rTT() {
       rm = ovRm || (c && c.room);
     if (!ed && !f)
       return html`<td class="${d === tk ? "tcol" : ""}"><div class="cell emp" aria-hidden="true"></div></td>`;
-    return html`<td class="${(d === tk ? "tcol" : "") + (jb ? " jb" : "")}"><button class="cell${(f ? " f" : "") + st + jn}" data-cell="${term.id}|${k}"${
-      ed ? raw(' data-edit="1"') : ""
-    }${isT ? html` data-ds="${td}"` : ""} style="--c:${(c && c.color) || "#888"}" aria-label="${DJ[DAYS.indexOf(d)]}曜${i + 1}限${f ? " " + c.name : " 空き（追加）"}${cx ? " 休講" : ""}">${
-      st === " cx"
-        ? html`<span class="bd">休講</span>`
-        : st === " now"
-          ? html`<span class="bd">授業中</span>`
-          : st === " nx"
-            ? html`<span class="bd">次</span>`
-            : ""
-    }${
-      f
-        ? html`${!jt ? html`<span class="n">${c.name}</span>` : ed ? html`<span class="n cont" aria-hidden="true">↓ 続き</span>` : ""}${
-            /* 上のコマと同じ教室なら上にだけ出す（違う教室なら両方に出す） */
-            rm && cf("room") && !(jt && pvRm === rm) ? html`<span class="r">${ovRm || sr(rm)}</span>` : ""
-          }`
-        : ""
-    }</button></td>`;
+    const tap = ed || isClassDetailOn(),
+      cls = "cell" + (f ? " f" : "") + st + jn,
+      col = (c && c.color) || "#888",
+      inner = html`${
+        st === " cx"
+          ? html`<span class="bd">休講</span>`
+          : st === " now"
+            ? html`<span class="bd">授業中</span>`
+            : st === " nx"
+              ? html`<span class="bd">次</span>`
+              : ""
+      }${
+        f
+          ? html`${!jt ? html`<span class="n">${c.name}</span>` : ed ? html`<span class="n cont" aria-hidden="true">↓ 続き</span>` : ""}${
+              /* 上のコマと同じ教室なら上にだけ出す（違う教室なら両方に出す） */
+              rm && cf("room") && !(jt && pvRm === rm) ? html`<span class="r">${ovRm || sr(rm)}</span>` : ""
+            }`
+          : ""
+      }`;
+    return html`<td class="${(d === tk ? "tcol" : "") + (jb ? " jb" : "")}">${
+      tap
+        ? html`<button class="${cls}" data-cell="${term.id}|${k}"${ed ? raw(' data-edit="1"') : ""}${
+            isT ? html` data-ds="${td}"` : ""
+          } style="--c:${col}" aria-label="${DJ[DAYS.indexOf(d)]}曜${i + 1}限${f ? " " + c.name : " 空き（追加）"}${cx ? " 休講" : ""}">${inner}</button>`
+        : html`<div class="${cls}" data-cell="${term.id}|${k}"${isT ? html` data-ds="${td}"` : ""} style="--c:${col}">${inner}</div>`
+    }</td>`;
   };
   const rows = S.periods.slice(0, showN).map(
     (p, i) =>

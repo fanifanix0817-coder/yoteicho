@@ -44,7 +44,8 @@ function agendaHTML(ds, opt) {
     const tm = addD(ds, 1),
       f = firstOf(tm, ix);
     if (!f) return "";
-    return html`<li class="nextday" tabindex="0" role="button" data-k="${f.kind}" data-id="${f.id || f.key}" data-ds="${tm}"><div class="t">明日<small>${f.s}から</small></div><div><div class="ti">${tagOf(f)}${f.title}</div><div class="meta">開始まで${dur(minsToNextDay(f.s))}</div></div></li>`;
+    const tap = f.kind !== "class" || isClassDetailOn();
+    return html`<li class="nextday"${tap ? raw(' tabindex="0" role="button"') : ""} data-k="${f.kind}" data-id="${f.id || f.key}" data-ds="${tm}"><div class="t">明日<small>${f.s}から</small></div><div><div class="ti">${tagOf(f)}${f.title}</div><div class="meta">開始まで${dur(minsToNextDay(f.s))}</div></div></li>`;
   };
   const ndRow = nextDayRow();
   if (!it.length) return html`${nh}<div class="empty">予定はありません。</div>${ndRow}`;
@@ -76,8 +77,9 @@ function agendaHTML(ds, opt) {
     if (x.gap)
       return html`<li class="gap"><div class="t">空き</div><div class="meta">${x.from}〜${x.e}（${dur(toM(x.e) - toM(x.from))}）</div></li>`;
     const cur = !x.cancelled && !x.allday && isNow(ds, x.s, x.e),
-      past = isT && x.s && !x.allday && endOf(x.s, x.e) <= n && !cur;
-    return html`<li tabindex="0" role="button" class="${(cur ? "now" : past ? "past" : "") + (x.cancelled ? " cx" : "")}" data-k="${x.kind}" data-id="${x.id || x.key}" data-ds="${ds}"><div class="t">${timeCell(x)}</div><div class="ag-b">${
+      past = isT && x.s && !x.allday && endOf(x.s, x.e) <= n && !cur,
+      tap = x.kind !== "class" || isClassDetailOn();
+    return html`<li${tap ? raw(' tabindex="0" role="button"') : ""} class="${(cur ? "now" : past ? "past" : "") + (x.cancelled ? " cx" : "")}" data-k="${x.kind}" data-id="${x.id || x.key}" data-ds="${ds}"><div class="t">${timeCell(x)}</div><div class="ag-b">${
       cur ? html`<div class="live"><i class="ldot" aria-hidden="true"></i>${x.rng ? "進行中" : "進行中・終了まで" + dur(leftEndM(x))}</div>` : ""
     }<div class="ti">${tagOf(x)}${x.title}</div>${
       x.meta ? html`<div class="meta">${lk(x.meta)}</div>` : ""
@@ -88,16 +90,16 @@ function agendaHTML(ds, opt) {
 function miniHTML(ds, ix) {
   const it = itemsOn(ds, ix);
   if (!it.length) return html`<li class="none">予定なし</li>`;
-  return html`${it.map(
-    (x) =>
-      html`<li tabindex="0" role="button" class="${x.cancelled ? "cx" : ""}" data-k="${x.kind}" data-id="${x.id || x.key}" data-ds="${ds}"><span class="mt">${
-        x.allday
-          ? "終日"
-          : x.lst && x.s === "00:00" && x.e && x.e !== "24:00"
-            ? "〜" + x.e
-            : x.s || "終日"
-      }</span><span class="mn">${x.kind === "class" ? html`<i class="dot" style="--c:${x.c || "#888"}"></i>` : ""}${
-        x.cancelled ? "休講 " : ""
-      }${x.title}</span></li>`,
-  )}`;
+  return html`${it.map((x) => {
+    const tap = x.kind !== "class" || isClassDetailOn();
+    return html`<li${tap ? raw(' tabindex="0" role="button"') : ""} class="${x.cancelled ? "cx" : ""}" data-k="${x.kind}" data-id="${x.id || x.key}" data-ds="${ds}"><span class="mt">${
+      x.allday
+        ? "終日"
+        : x.lst && x.s === "00:00" && x.e && x.e !== "24:00"
+          ? "〜" + x.e
+          : x.s || "終日"
+    }</span><span class="mn">${x.kind === "class" ? html`<i class="dot" style="--c:${x.c || "#888"}"></i>` : ""}${
+      x.cancelled ? "休講 " : ""
+    }${x.title}</span></li>`;
+  })}`;
 }
