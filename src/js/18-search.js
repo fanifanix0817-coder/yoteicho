@@ -102,7 +102,6 @@ $("#md").addEventListener("keydown", (e) => {
   else if (i <= 0) $("#sq").focus();
   else items[i - 1].focus();
 });
-$("#srch").onclick = openSearch;
 /* キーボード操作の一覧 */
 function keyHelp() {
   if (!dlg.cur) dlg.lastF = document.activeElement;

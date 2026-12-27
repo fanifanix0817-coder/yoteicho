@@ -2699,9 +2699,6 @@ body.cmp .vt {
     width: 34px;
     padding: 0;
   }
-  .hd-r #srch span {
-    display: none;
-  }
   .cal-h {
     flex-wrap: wrap;
     gap: 6px 8px;

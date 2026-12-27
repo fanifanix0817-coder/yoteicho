@@ -32,6 +32,7 @@ setTimeout(async () => {
       !doc.querySelector("#tm-wrap") &&
       !doc.querySelector("#v-tasks") &&
       !doc.querySelector("#notif-row") &&
+      !doc.querySelector("#srch") &&
       !doc.querySelector('#nav a[href="#tasks"]');
     T.S.terms[0].classes["mon-1"] = { name: "閲覧科目", color: T.COLS[0] };
     dom.window.location.hash = "#timetable";
