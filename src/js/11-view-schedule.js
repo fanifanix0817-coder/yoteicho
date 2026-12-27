@@ -204,7 +204,9 @@ function rTodaySched(t) {
     bar.hidden = true;
     bar.innerHTML = "";
     vt.innerHTML = html`<div class="empty-act"><span>タイムスケジュール（イベント）がまだありません。</span>${
-      isEditOn() ? html`<button type="button" class="pri" data-new="sched-event">＋イベントを作成</button>` : ""
+      isEditOn()
+        ? html`<button type="button" class="pri" data-new="sched-event">＋イベントを作成</button>`
+        : html`<a class="empty-lk" href="#prefs">設定から読み込む・編集を有効にする</a>`
     }</div>`;
     side.innerHTML = html`<h2>イベント日程</h2><p class="empty">イベントを作成すると、日程ごとの概要がここに表示されます。</p>`;
     return;
@@ -264,7 +266,9 @@ function rWeekSched(w0, ds7) {
   if (!sc) {
     jb.hidden = true;
     box.innerHTML = html`<div class="empty-act"><span>タイムスケジュール（イベント）がまだありません。</span>${
-      isEditOn() ? html`<button type="button" class="pri" data-new="sched-event">＋イベントを作成</button>` : ""
+      isEditOn()
+        ? html`<button type="button" class="pri" data-new="sched-event">＋イベントを作成</button>`
+        : html`<a class="empty-lk" href="#prefs">設定から読み込む・編集を有効にする</a>`
     }</div>`;
     return;
   }
@@ -312,7 +316,9 @@ function rSched() {
   if (!sc) {
     $("#sc-r").textContent = "合宿・旅行・学園祭など、数日間の特別イベント用タイムスケジュールを作成できます。";
     $("#sc-body").innerHTML = html`<div class="empty-act"><span>タイムスケジュール（イベント）がまだありません。</span>${
-      isEditOn() ? html`<button type="button" class="pri" data-new="sched-event">＋イベントを作成</button>` : ""
+      isEditOn()
+        ? html`<button type="button" class="pri" data-new="sched-event">＋イベントを作成</button>`
+        : html`<a class="empty-lk" href="#prefs">設定から読み込む・編集を有効にする</a>`
     }</div>`;
     rSchedList();
     return;

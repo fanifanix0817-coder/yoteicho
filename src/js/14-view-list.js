@@ -52,7 +52,9 @@ function rList() {
               : ""
         }</div>`
       : html`<div class="empty-act"><span>まだ予定がありません。</span>${
-          isEditOn() ? html`<button type="button" data-new="event">＋予定を追加</button>` : ""
+          isEditOn()
+            ? html`<button type="button" data-new="event">＋予定を追加</button>`
+            : html`<a class="empty-lk" href="#prefs">設定から読み込む・編集を有効にする</a>`
         }</div>`;
     return;
   }

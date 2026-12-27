@@ -112,14 +112,17 @@ function rDayTT(ds, ix) {
     box.innerHTML = html`<p class="dnote">クオーターの期間外です</p>`;
     return;
   }
-  const has = S.periods.some((p, i) => term.classes[k + "-" + (i + 1)]);
-  if (!has) {
+  let lastP = 0;
+  S.periods.forEach((p, i) => {
+    if (term.classes[k + "-" + (i + 1)]) lastP = i + 1;
+  });
+  if (!lastP) {
     box.innerHTML = html`<p class="dnote">この日は授業がありません</p>`;
     return;
   }
   const isT = ds === today(),
     n = nowHM();
-  box.innerHTML = html`<div class="dtt">${S.periods.map(
+  box.innerHTML = html`<div class="dtt">${S.periods.slice(0, lastP).map(
     (p, i) => {
       const ck = k + "-" + (i + 1),
         c = term.classes[ck],

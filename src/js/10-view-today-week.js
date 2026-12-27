@@ -14,7 +14,7 @@ function rToday() {
               ? "昨日"
               : Math.abs(view.agOff) + "日" + (view.agOff > 0 ? "後" : "前"),
       el = $("#ag-t");
-    el.innerHTML = html`<span class="ag-rel${view.agOff === 0 ? " is-today" : ""}">${rel}</span><span class="ag-main"><b>${d.getDate()}</b><span class="ag-sub">${d.getMonth() + 1}月<br>${WJ[d.getDay()]}曜</span></span>`;
+    el.innerHTML = html`<span class="ag-main"><b>${d.getMonth() + 1}月${d.getDate()}日</b><span class="ag-sub">${WJ[d.getDay()]}曜</span></span><span class="ag-rel${view.agOff === 0 ? " is-today" : ""}">${rel}</span>`;
     el.setAttribute("aria-label", rel + " " + (d.getMonth() + 1) + "月" + d.getDate() + "日 " + WJ[d.getDay()] + "曜日");
   }
   $("#agt").hidden = !view.agOff;

@@ -120,7 +120,9 @@ function rTT() {
   $("#tt").innerHTML = html`<table class="tt${(DS.length === 5 ? " c5" : "") + (ed ? " editing" : "")}">${head}<tbody>${rows}</tbody></table>${
     !ed && L === 0
       ? html`<div class="empty-act"><span>このクオーターにはまだ授業がありません。</span>${
-          isEditOn() ? html`<button type="button" id="tt-go-edit">編集モードで授業を追加</button>` : ""
+          isEditOn()
+            ? html`<button type="button" id="tt-go-edit">編集モードで授業を追加</button>`
+            : html`<a class="empty-lk" href="#prefs">設定から読み込む・編集を有効にする</a>`
         }</div>`
       : ""
   }`;
