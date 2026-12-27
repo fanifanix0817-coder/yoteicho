@@ -508,9 +508,10 @@ function recolorCycle(terms) {
     rollHist = [];
   }
   if (!rollHist.length) {
+    const prev = Object.assign(Object.create(null), cur);
     const n0 = autoColor(terms);
     if (n0) {
-      rollHist.unshift(nameColors(terms).cur);
+      rollHist.unshift(prev);
       return { n: n0, alt: false, locked: false };
     }
   }

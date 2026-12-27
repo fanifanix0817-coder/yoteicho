@@ -11,6 +11,7 @@ document.addEventListener("click", (e) => {
   }
   const d = e.target.closest("[data-tdel]");
   if (d) {
+    if (!isEditOn()) return;
     const id = d.closest("[data-tid]").dataset.tid,
       tm = S.terms.find((x) => x.id === id);
     if (!tm) return;
@@ -40,6 +41,7 @@ document.addEventListener("click", (e) => {
   }
 });
 $("#addt").onclick = () => {
+  if (!isEditOn()) return;
   snap();
   const l = S.terms[S.terms.length - 1],
     st = l ? pd(l.end) : new Date();
@@ -53,6 +55,7 @@ $("#addt").onclick = () => {
   toast(t.name + "を追加しました", true);
 };
 $("#terms").addEventListener("change", (e) => {
+  if (!isEditOn()) return;
   const t = e.target,
     f = t.dataset.tf,
     row = t.closest("[data-tid]");
@@ -97,6 +100,7 @@ const badLines = (b) => {
   else toast("保存しました", true);
 };
 $("#days-off").addEventListener("change", (e) => {
+  if (!isEditOn()) return;
   const o = {},
     b = [];
   lines(e.target.value).forEach((l) => {
@@ -111,6 +115,7 @@ $("#days-off").addEventListener("change", (e) => {
   badLines(b);
 });
 $("#days-exam").addEventListener("change", (e) => {
+  if (!isEditOn()) return;
   const b = [],
     a = [];
   lines(e.target.value).forEach((l) => {
@@ -123,6 +128,7 @@ $("#days-exam").addEventListener("change", (e) => {
   badLines(b);
 });
 $("#days-swap").addEventListener("change", (e) => {
+  if (!isEditOn()) return;
   const o = {},
     b = [];
   lines(e.target.value).forEach((l) => {
@@ -141,6 +147,7 @@ $("#days-swap").addEventListener("change", (e) => {
 });
 /* 新しい時限は直前の時限の10分後から90分 */
 $("#addp").onclick = () => {
+  if (!isEditOn()) return;
   const l = S.periods[S.periods.length - 1],
     sM = l ? toM(l.e) + 10 : 9 * 60;
   if (sM >= 1430) {
@@ -155,6 +162,7 @@ $("#addp").onclick = () => {
 };
 /* 最後の時限の削除：その時限に授業が入っているクオーターがあれば、件数を見せて確かめる */
 $("#rmp").onclick = () => {
+  if (!isEditOn()) return;
   if (S.periods.length <= 1) return;
   const n = S.periods.length,
     hit = S.terms.flatMap((t) =>

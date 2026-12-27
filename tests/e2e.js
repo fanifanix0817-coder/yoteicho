@@ -150,7 +150,7 @@ const active = (pg) => pg.evaluate(() => {
       await pg.click("#md .pri");
       eq("カレンダーに出る", await pg.locator('[data-day="2026-12-10"]').innerText().then((t) => t.includes("ライブ")), true);
     }
-    /* 5. 一覧：編集モードでその場修正・元に戻す・終了日チェック・削除後のフォーカス移動 */
+    /* 4. 一覧：編集モードでその場修正・元に戻す・終了日チェック・削除後のフォーカス移動 */
     {
       const { pg } = await page(browser, { hash: "#list" });
       await pg.click("#l-edit");
@@ -173,7 +173,7 @@ const active = (pg) => pg.evaluate(() => {
       const a = await active(pg);
       eq("削除のあとは次の行の削除ボタン", /data-ldel/.test(a) || /#lq/.test(a), true);
     }
-    /* 6. 検索：Ctrl+K → 入力 → ↓ → Enter で開く */
+    /* 5. 検索：Ctrl+K → 入力 → ↓ → Enter で開く */
     {
       const { pg } = await page(browser);
       await pg.keyboard.press("Control+k");
@@ -188,7 +188,7 @@ const active = (pg) => pg.evaluate(() => {
       await pg.waitForTimeout(100);
       eq("編集でフォームが開く", await pg.inputValue("#f-title"), "サークル");
     }
-    /* 7. 複数のタブ：ほかのタブで保存した内容を読み込み、古い内容で上書きしない */
+    /* 6. 複数のタブ：ほかのタブで保存した内容を読み込み、古い内容で上書きしない */
     {
       const a = await page(browser);
       const b = await page(browser, { ctx: a.ctx, keep: true });
@@ -204,7 +204,7 @@ const active = (pg) => pg.evaluate(() => {
       const saved = JSON.parse(await a.pg.evaluate(() => localStorage.getItem("yoteicho-v1")));
       eq("両方の変更が残る", [saved.events.some((e) => e.title === "タブAで追加"), saved.events.some((e) => e.title === "タブBで追加")], [true, true]);
     }
-    /* 8. 開いたまま日付が変わると、今日を選んでいたカレンダーは新しい今日へ */
+    /* 7. 開いたまま日付が変わると、今日を選んでいたカレンダーは新しい今日へ */
     {
       const { pg } = await page(browser, { hash: "#calendar", time: new Date("2026-12-02T23:59:20+09:00") });
       eq("はじめは12/2", (await pg.textContent("#sel-t")).startsWith("12/2"), true);
@@ -212,7 +212,7 @@ const active = (pg) => pg.evaluate(() => {
       await pg.waitForTimeout(100);
       eq("0時を過ぎると12/3", (await pg.textContent("#sel-t")).startsWith("12/3"), true);
     }
-    /* 9. ダークテーマでも印刷メディアでは白地・黒文字になる */
+    /* 8. ダークテーマでも印刷メディアでは白地・黒文字になる */
     {
       const { pg } = await page(browser);
       await pg.evaluate(() => {

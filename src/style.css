@@ -396,13 +396,6 @@ body[data-mode="schedule"] .hd-tt {
   color: var(--shu);
   font-weight: 700;
 }
-.nb.hot {
-  border-left-color: var(--shu);
-}
-.nb.hot b {
-  color: var(--shu);
-  border-color: var(--shu);
-}
 .nb.tmr b {
   border-style: dashed;
 }
@@ -430,9 +423,6 @@ body[data-mode="schedule"] .hd-tt {
 /* 小さな共通の部品（HTMLに直接書いていた見た目をここへ集めた） */
 .acts .sp {
   margin-right: auto;
-}
-.acts .end {
-  margin-left: auto;
 }
 .sr li.note {
   display: block;
@@ -1017,9 +1007,6 @@ body[data-mode="timetable"] #v-today .grid2 {
   font-size: 0.7rem;
   color: var(--sub);
   font-family: var(--mono);
-}
-.tt th.p i {
-  display: none;
 }
 .tt th.p.nowp b,
 .tt th.p.nowp small {
@@ -1843,7 +1830,7 @@ body[data-cls="fill"] .vtb.col {
 /* 一覧：表計算のような表、内容の欄を広く */
 .lf {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 120px 150px auto auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: 8px;
   align-items: center;
   margin: 4px 0 8px;
@@ -2116,21 +2103,6 @@ body[data-cls="fill"] .vtb.col {
 .bkg h3 {
   font-size: 0.92rem;
   margin: 0 0 4px;
-}
-.fbtn {
-  display: inline-flex;
-  align-items: center;
-  border: 1px solid var(--line);
-  min-height: 32px;
-  padding: 0 11px;
-  font-size: 0.84rem;
-  cursor: pointer;
-}
-.fbtn:hover {
-  border-color: var(--ink);
-}
-.fbtn:focus-within {
-  outline: 2px solid var(--shu);
 }
 .bkg textarea {
   font: 0.75rem/1.45 var(--mono);
@@ -2938,10 +2910,7 @@ body.cmp .vt {
     --ch: 100px;
   }
   .lf {
-    grid-template-columns: 1fr 1fr;
-  }
-  .lf input[type="search"] {
-    grid-column: 1/-1;
+    grid-template-columns: minmax(0, 1fr);
   }
   .lt {
     min-width: 0;
@@ -2956,7 +2925,7 @@ body.cmp .vt {
   .lt tr {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) auto;
-    grid-template-areas: "tag title title title del" "date date s e e" "course course course note note";
+    grid-template-areas: "tag title title title del" "date date s e e" "note note note note note";
     gap: 2px;
     padding: 8px 0;
     border-bottom: 1px solid var(--line);
@@ -2981,9 +2950,6 @@ body.cmp .vt {
   .c-del {
     grid-area: del;
   }
-  .lt tr[data-lk="event"] .c-note {
-    grid-column: 1/-1;
-  }
   .c-title {
     grid-area: title;
   }
@@ -3002,14 +2968,10 @@ body.cmp .vt {
     grid-template-areas:
       "tag title title"
       "date date s"
-      "course course course"
       "note note note";
     gap: 3px 8px;
     padding: 10px 4px;
     align-items: baseline;
-  }
-  .lt.ro tr[data-lk="task"] {
-    grid-template-columns: 4.4rem auto minmax(0, 1fr);
   }
   .lt.ro td {
     padding: 0;
@@ -3064,9 +3026,6 @@ body.cmp .vt {
   .toast {
     bottom: calc(82px + max(env(safe-area-inset-bottom), 18px));
     max-width: calc(100vw - 40px - env(safe-area-inset-left) - env(safe-area-inset-right));
-  }
-  .cal-h {
-    flex-wrap: wrap;
   }
   .vt {
     --vth: 50px;

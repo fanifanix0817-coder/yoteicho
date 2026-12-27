@@ -380,8 +380,12 @@ $("#w-evjump").addEventListener("click", () => {
   view.wk0 = wkOf(pd(sc.start));
   keepFocus(rWeek);
 });
-$("#add-sc").addEventListener("click", () => openMd("sched-event", null));
+$("#add-sc").addEventListener("click", () => {
+  if (!isEditOn()) return;
+  openMd("sched-event", null);
+});
 $("#sc-list").addEventListener("change", (e) => {
+  if (!isEditOn()) return;
   const t = e.target,
     f = t.dataset.scf,
     row = t.closest("[data-scid]");
@@ -422,6 +426,7 @@ $("#sc-list").addEventListener("focusout", (e) => {
   if (!$("#sc-list").contains(e.relatedTarget)) setTimeout(rSchedList, 0);
 });
 $("#sc-list").addEventListener("click", (e) => {
+  if (!isEditOn()) return;
   const d = e.target.closest("[data-scdel]");
   if (!d) return;
   const id = d.closest("[data-scid]").dataset.scid,

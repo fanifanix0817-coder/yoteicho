@@ -86,7 +86,7 @@ function rList() {
         : o.start
           ? o.start + (o.end ? "〜" + (overnight(o) ? "翌" : "") + o.end : "")
           : "終日";
-      return html`<tr tabindex="0" data-k="event" data-lk="event" data-id="${r.id}" class="${(lastOf(r) < td ? "pastrow" : "") + (on ? " todayrow" : "") + (nowIds.has(o.id) ? " nowrow" : "")}"><td class="c-tag"><span class="tag">${o.repeat ? REP[o.repeat] : "予定"}</span></td><td class="c-date">${dateStr}</td><td class="c-s">${timeCell}</td><td class="c-title">${o.title}</td><td class="c-note">${o.note ? lk(o.note) : ""}</td></tr>`;
+      return html`<tr tabindex="0" data-k="event" data-id="${r.id}" class="${(lastOf(r) < td ? "pastrow" : "") + (on ? " todayrow" : "") + (nowIds.has(o.id) ? " nowrow" : "")}"><td class="c-tag"><span class="tag">${o.repeat ? REP[o.repeat] : "予定"}</span></td><td class="c-date">${dateStr}</td><td class="c-s">${timeCell}</td><td class="c-title">${o.title}</td><td class="c-note">${o.note ? lk(o.note) : ""}</td></tr>`;
     };
   } else {
     head = html`<thead><tr><th class="h-tag">種別</th><th class="h-date">日付</th><th class="h-time">開始</th><th class="h-time">終了</th><th>内容</th><th class="h-note">メモ</th><th class="h-del"></th></tr></thead>`;
@@ -112,7 +112,7 @@ function rList() {
     row = (r) => {
       const o = r.o,
         on = evOn(o, td);
-      return html`<tr data-lk="event" data-id="${r.id}" class="${(lastOf(r) < td ? "pastrow" : "") + (on ? " todayrow" : "") + (nowIds.has(o.id) ? " nowrow" : "")}"><td class="c-tag"><span class="tag">${o.repeat ? REP[o.repeat] : "予定"}</span></td><td class="c-date"><div class="dc">${inp("date", r.date, "date", o.repeat ? "くり返しの開始日" : "日付", raw(" required"))}${addB(o)}</div>${edC(o)}</td><td class="c-s">${inp("s", o.start || "", "time", "開始")}</td><td class="c-e">${inp("e", o.end || "", "time", "終了")}</td><td class="c-title">${inp("title", o.title, "", "内容")}</td><td class="c-note">${inp("note", o.note || "", "", "メモ")}</td><td class="c-del"><button type="button" class="danger-btn" data-ldel aria-label="「${o.title}」を削除">✕</button></td></tr>`;
+      return html`<tr data-id="${r.id}" class="${(lastOf(r) < td ? "pastrow" : "") + (on ? " todayrow" : "") + (nowIds.has(o.id) ? " nowrow" : "")}"><td class="c-tag"><span class="tag">${o.repeat ? REP[o.repeat] : "予定"}</span></td><td class="c-date"><div class="dc">${inp("date", r.date, "date", o.repeat ? "くり返しの開始日" : "日付", raw(" required"))}${addB(o)}</div>${edC(o)}</td><td class="c-s">${inp("s", o.start || "", "time", "開始")}</td><td class="c-e">${inp("e", o.end || "", "time", "終了")}</td><td class="c-title">${inp("title", o.title, "", "内容")}</td><td class="c-note">${inp("note", o.note || "", "", "メモ")}</td><td class="c-del"><button type="button" class="danger-btn" data-ldel aria-label="「${o.title}」を削除">✕</button></td></tr>`;
     };
   }
   box.innerHTML = html`${Object.entries(gs).map(([m, a]) => {

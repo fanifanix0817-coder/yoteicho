@@ -1,8 +1,36 @@
 /* 設定画面、スマホの＋ボタンとスワイプ */
+const START_OPTS = {
+  timetable: [
+    ["today", "今日"],
+    ["week", "週"],
+    ["timetable", "時間割"],
+    ["calendar", "カレンダー"],
+    ["list", "一覧"],
+  ],
+  schedule: [
+    ["today", "今日"],
+    ["week", "週"],
+    ["schedule", "タイムスケジュール"],
+  ],
+};
 function rPrefs() {
+  const stEl = $('select[data-cfg="start"]');
+  if (stEl) {
+    const opts = isSchedMode() ? START_OPTS.schedule : START_OPTS.timetable;
+    const key = opts.map(([v]) => v).join(",");
+    if (stEl.dataset.opts !== key) {
+      stEl.dataset.opts = key;
+      stEl.innerHTML = html`${opts.map(([v, lb]) => html`<option value="${v}">${lb}</option>`)}`;
+    }
+  }
   $$("[data-cfg]").forEach((el) => {
     if (document.activeElement === el) return;
-    const v = cf(el.dataset.cfg);
+    let v = cf(el.dataset.cfg);
+    if (el.dataset.cfg === "start") {
+      if (v === "timetable" && isSchedMode()) v = "schedule";
+      else if (v === "schedule" && !isSchedMode()) v = "timetable";
+      if (!allowedViews().includes(v)) v = "today";
+    }
     if (el.type === "checkbox") el.checked = !!v;
     else el.value = String(v);
   });

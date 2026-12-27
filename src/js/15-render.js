@@ -90,8 +90,8 @@ function renderNow() {
   if (document.body.dataset.view !== v) {
     document.body.dataset.view = v;
     VIEWS.forEach((x) => ($("#v-" + x).hidden = x !== v));
-    syncNav(v);
   }
+  syncNav(v);
   if (v === "prefs") {
     rPrefs();
     rSnaps();

@@ -103,7 +103,7 @@ setTimeout(async () => {
     T.itemsOn("2026-12-10").filter((x) => x.id === "ov1").map((x) => [x.s, T.endOf(x.s, x.e)]),
     T.itemsOn("2026-12-11").filter((x) => x.id === "ov1").map((x) => [x.s, x.e]),
     T.itemsOn("2026-12-12").filter((x) => x.id === "ov1").length,
-    T.icsText({ ev: true, tk: false, cl: false }).text.split("\r\n").filter((l) => /^DT(START|END);TZID=Asia\/Tokyo:2026121[01]T(22|02)/.test(l)),
+    T.icsText({ ev: true, cl: false }).text.split("\r\n").filter((l) => /^DT(START|END);TZID=Asia\/Tokyo:2026121[01]T(22|02)/.test(l)),
   ], [[["22:00", "24:00"]], [["00:00", "02:00"]], 0, ["DTSTART;TZID=Asia/Tokyo:20261210T220000", "DTEND;TZID=Asia/Tokyo:20261211T020000"]]);
   T.S.events = T.S.events.filter((e) => e.id !== "ov1");
 
@@ -408,12 +408,12 @@ setTimeout(async () => {
     const loadedNoV = [
       T.S.v,
       T.S.events.length,
-      T.S.events[0] && T.S.events[0].imp,
+      "imp" in (T.S.events[0] || {}),
       T.S.events[0] && T.S.events[0].exam,
     ];
     if (origLS == null) dom.window.localStorage.removeItem("yoteicho-v1");
     else dom.window.localStorage.setItem("yoteicho-v1", origLS);
-    eq("版なしデータ読み込み・文字列真偽値正規化", loadedNoV, [
+    eq("版なしデータ読み込み・文字列真偽値正規化・imp除外", loadedNoV, [
       T.DATA_V,
       1,
       false,
@@ -437,7 +437,6 @@ setTimeout(async () => {
               v: T.DATA_V,
               updatedAt: 2000,
               events: [{ id: "remB", title: "リモート編集", date: "2026-12-02" }],
-              events: [],
             }),
           },
         },
@@ -586,7 +585,7 @@ setTimeout(async () => {
       terms: [{ id: "t1", name: "秋クオーター", start: "2026-10-01", end: "2026-12-31", classes: {} }],
       events: [{ id: "same1", title: "同時刻予定", date: "2026-12-05", start: "10:00", end: "10:00" }],
     });
-    const sameIcs = T.icsText({ ev: true, tk: false, cl: false }).text.split("\r\n");
+    const sameIcs = T.icsText({ ev: true, cl: false }).text.split("\r\n");
     T.openMd("event", null, "2026-12-05");
     doc.querySelector("#f-title").value = "同時刻入力";
     doc.querySelector("#f-start").value = "10:00";
@@ -605,14 +604,13 @@ setTimeout(async () => {
               v: T.DATA_V,
               updatedAt: 9999,
               events: [{ id: "remDlg", title: "編集中リモート", date: "2026-12-05" }],
-              events: [],
             }),
           },
         },
       }),
     });
     await T.gPull(true);
-    const blockedDuringDlg = !T.S.events.some((e) => e.id === "remDlg");
+    const blockedDuringDlg = T.S.events.some((e) => e.id === "same1") && !T.S.events.some((e) => e.id === "remDlg");
     T.closeMd();
     // クオーター名を変更しただけの端末は初回接続（base===0）で空扱いされず上書きされない
     T.S.events = [];
@@ -640,7 +638,7 @@ setTimeout(async () => {
     ]);
 
     // 10. 今回のレビュー指摘 1〜14 の回帰テスト
-    // 10-1. 授業編集モーダル内の課題ボタン・課題行遷移と確認キャンセルでの未保存入力保護
+    // 10-1. タイムスケジュールイベント削除の確認キャンセルでの未保存入力保護
     T.S = T.norm({
       v: T.DATA_V,
       cfg: { editMode: true },
@@ -752,7 +750,6 @@ setTimeout(async () => {
               v: T.DATA_V + 1,
               updatedAt: 99999,
               events: [{ id: "fe3", title: "未来Gist", date: "2026-12-05" }],
-              events: [],
             }),
           },
         },
@@ -1214,6 +1211,109 @@ setTimeout(async () => {
       [thisWeekDate, nextWeekDate],
       [janSel, decSel],
     ], [true, true, true, true, ["2026-12-02", "2026-12-06"], ["2027-01-01", "2026-12-02"]]);
+
+    // 12. 刷新後コードレビュー指摘の回帰テスト
+    {
+      // 12-1. 不要cfgキー・不正start・imp除外・色コード小文字化
+      const nClean = T.norm({
+        v: 6,
+        cfg: { accent: "ao", notif: true, soon: 7, start: "tasks" },
+        events: [{ id: "evImp", title: "予定", date: "2026-12-05", imp: true }],
+        terms: [{ id: "t1", name: "3Q", start: "2026-10-01", end: "2026-12-31", classes: { "mon-1": { name: "英語", color: "#2B63A8" } } }],
+        schedules: [{ id: "sc1", name: "合宿", start: "2027-02-10", end: "2027-02-12", items: [{ id: "i1", date: "2027-02-10", start: "09:00", end: "10:00", title: "集合", color: "#B8443A" }] }],
+      });
+      const normCleanOk = [
+        nClean.cfg.accent === "ao" && !("notif" in nClean.cfg) && !("soon" in nClean.cfg) && !("start" in nClean.cfg),
+        !("imp" in nClean.events[0]),
+        nClean.terms[0].classes["mon-1"].color === "#2b63a8",
+        nClean.schedules[0].items[0].color === "#b8443a",
+      ];
+
+      // 12-2. 週画面表示中にモード変更してもナビの aria-current="page" が追従する
+      T.S = T.norm({
+        v: T.DATA_V,
+        cfg: { mode: "timetable", editMode: true },
+        schedules: [{ id: "scFar", name: "遠方合宿", start: "2027-02-10", end: "2027-02-12", items: [] }],
+      });
+      dom.window.location.hash = "#week";
+      T.route();
+      const navBefore = doc.querySelector('#nav a[aria-current="page"]')?.getAttribute("href");
+      T.S.cfg = Object.assign({}, T.S.cfg, { mode: "schedule" });
+      T.render();
+      const navAfterSched = doc.querySelector('#nav a[aria-current="page"]')?.getAttribute("href");
+      T.S.cfg = Object.assign({}, T.S.cfg, { mode: "timetable" });
+      T.render();
+      const navBackTT = doc.querySelector('#nav a[aria-current="page"]')?.getAttribute("href");
+
+      // 12-3. スケジュールモードの「今日」画面から期間外のときに＋項目を開くとイベント開始日にフォールバック
+      T.S.cfg = Object.assign({}, T.S.cfg, { mode: "schedule", editMode: true });
+      dom.window.location.hash = "#today";
+      T.view.agOff = 0;
+      T.route();
+      T.openMd("sched-item", null);
+      const schedDefaultDate = doc.querySelector("#f-date")?.value;
+      T.closeMd(true);
+
+      // 12-4. 設定の「開いたときの画面」選択肢がモードに連動し空欄にならない
+      dom.window.location.hash = "#prefs";
+      T.route();
+      const startOptsSched = [...doc.querySelectorAll('select[data-cfg="start"] option')].map((o) => o.value);
+      const startValSched = doc.querySelector('select[data-cfg="start"]').value;
+      T.S.cfg = Object.assign({}, T.S.cfg, { mode: "timetable" });
+      T.render();
+      const startOptsTT = [...doc.querySelectorAll('select[data-cfg="start"] option')].map((o) => o.value);
+
+      // 12-5. オフライン時は gAutoPull が fetch を呼ばない
+      let offlineFetched = false;
+      dom.window.fetch = async () => {
+        offlineFetched = true;
+        throw new Error("offline");
+      };
+      const origOnLine = Object.getOwnPropertyDescriptor(dom.window.Navigator.prototype, "onLine");
+      Object.defineProperty(dom.window.navigator, "onLine", { configurable: true, get: () => false });
+      T.gset({ tok: "tok1", id: "g1", base: 100, auto: true });
+      T.gAutoPull(0);
+      delete dom.window.navigator.onLine;
+      if (origOnLine) Object.defineProperty(dom.window.Navigator.prototype, "onLine", origOnLine);
+      T.gset({ tok: "", id: "", base: 0, auto: false });
+
+      // 12-6. 予定モーダルに #f-imp がなく、agendaHTML の項目に role="button" があり、編集オフ時は #addt/#addp/#add-sc が無効
+      T.S.cfg = Object.assign({}, T.S.cfg, { editMode: true });
+      T.openMd("event", null, "2026-12-05");
+      const noImpField = !doc.querySelector("#f-imp");
+      T.closeMd(true);
+      T.S.events = [{ id: "ag1", title: "予定A", date: "2026-12-02", start: "12:00", end: "13:00" }];
+      const agHasRoleBtn = String(T.agendaHTML("2026-12-02")).includes('role="button"');
+      T.S.cfg = Object.assign({}, T.S.cfg, { editMode: false });
+      const termsBefore = T.S.terms.length;
+      const periodsBefore = T.S.periods.length;
+      doc.querySelector("#addt").click();
+      doc.querySelector("#addp").click();
+      doc.querySelector("#add-sc").click();
+      const editOffGuarded = T.S.terms.length === termsBefore && T.S.periods.length === periodsBefore && !doc.querySelector("#ov").classList.contains("on");
+
+      // 12-7. 一覧フィルタとスマホ一覧のCSSに課題削除前の残骸がない
+      const lfClean =
+        /\.lf\s*\{\s*display:\s*grid;\s*grid-template-columns:\s*minmax\(0,\s*1fr\)\s+auto;/.test(cssText) &&
+        !cssText.includes("course course") &&
+        !cssText.includes('data-lk="task"');
+
+      eq("刷新後レビュー修正の回帰確認", [
+        normCleanOk,
+        [navBefore, navAfterSched, navBackTT],
+        schedDefaultDate,
+        [startOptsSched, startValSched, startOptsTT.includes("calendar")],
+        offlineFetched,
+        [noImpField, agHasRoleBtn, editOffGuarded, lfClean],
+      ], [
+        [true, true, true, true],
+        ["#calendar", "#week", "#calendar"],
+        "2027-02-10",
+        [["today", "week", "schedule"], "today", true],
+        false,
+        [true, true, true, true],
+      ]);
+    }
 
     T.S = T.norm(savedS);
     dom.window.location.hash = "#today";

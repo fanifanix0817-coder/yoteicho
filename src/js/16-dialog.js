@@ -26,9 +26,7 @@ const eventForm = (o, ex) =>
     o.repeat ? raw(" hidden") : ""
   }><input type="checkbox" id="f-exam"${
     !o.repeat && ex && isExam(ex) ? raw(" checked") : ""
-  }> 試験<small class="lps">授業を休みにする</small></label><label class="lp"><input type="checkbox" id="f-imp"${
-    o.imp ? raw(" checked") : ""
-  }> 大事な予定<small class="lps">予定の区分として保存</small></label><label for="f-note">場所・メモ</label><textarea id="f-note" rows="2" placeholder="URLを入れるとリンクになります">${o.note}</textarea>`;
+  }> 試験<small class="lps">授業を休みにする</small></label><label for="f-note">場所・メモ</label><textarea id="f-note" rows="2" placeholder="URLを入れるとリンクになります">${o.note}</textarea>`;
 /* 授業の入力欄（色の選択を含む） */
 const classForm = (o, used) =>
   html`<label for="f-title">科目名</label><input id="f-title" value="${o.name}"><div class="row2"><div><label for="f-room">教室</label><input id="f-room" value="${
@@ -153,7 +151,7 @@ function openViewMd(kind, id, ctx) {
     dlg.cur = { kind, id, ds: ctx.ds || "", view: true };
     const dateStr = jd(ex.date) + (!ex.repeat && ex.endDate && ex.endDate !== ex.date ? " 〜 " + jd(ex.endDate) : "");
     const timeStr = ex.start ? ex.start + (ex.end ? "〜" + (overnight(ex) ? "翌" : "") + ex.end : "") : "終日";
-    const flags = [isExam(ex) ? "試験" : "", ex.imp ? "大事な予定" : ""].filter(Boolean).join("・");
+    const flags = isExam(ex) ? "試験" : "";
     md.innerHTML = html`<h3 id="md-h" class="dvh"><span class="tag">予定</span><span>${ex.title}</span></h3><dl class="dv"><div><dt>日時</dt><dd class="dvt">${dateStr}　${timeStr}</dd></div>${
       ex.repeat
         ? html`<div><dt>くり返し</dt><dd>${REP[ex.repeat]}${ex.until ? "（" + jd(ex.until) + "まで）" : ""}</dd></div>`
@@ -174,7 +172,7 @@ function openViewMd(kind, id, ctx) {
     const okd = !!(cd && cd.term === tm0 && cd.k === d);
     const ov = okd ? S.ovr[ovk(ctx.ds, ck0)] || {} : {};
     const ovText = [ov.cancel ? "休講" : "", ov.room ? "教室 " + ov.room : ""].filter(Boolean).join("・");
-    dlg.cur = { kind, id, ds: ctx.ds || "", view: true, cls: ex.name || "" };
+    dlg.cur = { kind, id, ds: ctx.ds || "", view: true };
     md.innerHTML = html`<h3 id="md-h" class="dvh"><i class="dot" style="--c:${ex.color || "#888"}"></i><span>${ex.name}</span></h3><dl class="dv"><div><dt>時限</dt><dd class="dvt">${tm0.name}・${DJ[DAYS.indexOf(d)]}曜 ${p}限${per ? "（" + per.s + "〜" + per.e + "）" : ""}</dd></div>${
       ovText ? html`<div><dt>${jd(ctx.ds)}</dt><dd>${ovText}</dd></div>` : ""
     }${ex.room ? html`<div><dt>教室</dt><dd>${ex.room}</dd></div>` : ""}${
@@ -256,7 +254,6 @@ function openMd(kind, id, preset, ctx) {
         }> 休講</label><label for="f-oroom">教室</label><input id="f-oroom" value="${ov.room}" placeholder="${o.room || ""}"></div>`,
       );
     }
-    if (ex && ex.name) dlg.cur.cls = ex.name;
   }
   if (kind === "sched-event") {
     const ex = id ? (S.schedules || []).find((x) => x.id === id) : null;
@@ -288,11 +285,16 @@ function openMd(kind, id, preset, ctx) {
       if (w6 >= scCur.start && w0 <= scCur.end) return w0 > scCur.start ? w0 : scCur.start;
       return "";
     })();
+    const agDate = (() => {
+      if (curView() !== "today") return "";
+      const d = addD(today(), view.agOff);
+      return d >= scCur.start && d <= scCur.end ? d : "";
+    })();
     const d0 =
       preset ||
-      (curView() === "today"
-        ? addD(today(), view.agOff)
-        : wkDate || (today() >= scCur.start && today() <= scCur.end ? today() : scCur.start));
+      agDate ||
+      wkDate ||
+      (today() >= scCur.start && today() <= scCur.end ? today() : scCur.start);
     const slot = nextSchedSlot(scCur, d0),
       rawEndVal = ex ? schedEnd(ex) : ctx.end || slot.end,
       end24 = rawEndVal === "24:00";

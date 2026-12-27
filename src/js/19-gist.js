@@ -268,6 +268,7 @@ async function gPull(auto, ignoreSel) {
 }
 function gAutoPull(minGap, ignoreSel) {
   const g = gget();
+  if (typeof navigator !== "undefined" && navigator.onLine === false) return;
   if (!g.auto || !g.tok || !g.id || gBusy || gT || dlg.cur || isEditingNow(ignoreSel)) return;
   if (minGap && Date.now() - gLastPull < minGap) return;
   gPull(true, ignoreSel);

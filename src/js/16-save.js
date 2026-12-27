@@ -18,7 +18,7 @@ $("#md").addEventListener("click", (e) => {
   const sh = e.target.closest("[data-shift]");
   if (sh) {
     const n = +sh.dataset.shift;
-    ["f-date", "f-edate", "f-until", "f-plan"].forEach((i) => {
+    ["f-date", "f-edate", "f-until"].forEach((i) => {
       const x = $("#" + i);
       if (x && reD.test(x.value)) x.value = addD(x.value, n);
     });
@@ -155,7 +155,6 @@ function saveEventForm(id) {
     start: mdVal("f-start"),
     end: mdVal("f-end"),
     note: mdVal("f-note"),
-    imp: $("#f-imp").checked,
     exam: !mdVal("f-rep") && $("#f-exam").checked,
   };
   const err = validateEv(cand);

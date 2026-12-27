@@ -13,7 +13,7 @@ document.addEventListener("click", (e) => {
   const n = e.target.closest("[data-new]");
   if (n) {
     if (!isEditOn()) return;
-    openMd(n.dataset.new, null, n.dataset.ds || null, { course: n.dataset.course, push: !!n.closest("#md") });
+    openMd(n.dataset.new, null, n.dataset.ds || null, { push: !!n.closest("#md") });
     return;
   }
   const scb = e.target.closest("[data-sc]");
@@ -128,6 +128,7 @@ $("#agt").onclick = () => {
 document.addEventListener("change", (e) => {
   const t = e.target;
   if (t instanceof HTMLInputElement && t.matches("[data-ps],[data-pe]")) {
+    if (!isEditOn()) return;
     const i = +(t.dataset.ps ?? t.dataset.pe),
       p = S.periods[i],
       key = t.dataset.ps != null ? "s" : "e";

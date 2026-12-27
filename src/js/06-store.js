@@ -112,7 +112,7 @@ const safeRec = (x, ok, clone) => {
 };
 const safeStr = (s, fb = "") =>
   typeof s === "string" ? s : typeof s === "number" && Number.isFinite(s) ? String(s) : fb;
-const safeCol = (c) => (/^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(String(c || "")) ? String(c) : COLS[0]);
+const safeCol = (c) => (/^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(String(c || "")) ? String(c).toLowerCase() : COLS[0]);
 const reSlot = /^(?:mon|tue|wed|thu|fri|sat|sun)-[1-9]\d*$/;
 const reOvr = /^\d{4}-\d{2}-\d{2}\|(?:mon|tue|wed|thu|fri|sat|sun)-[1-9]\d*$/;
 /* 正規化用の小道具 */
@@ -153,7 +153,7 @@ function normEvents(list) {
       e.id = uniqId(e.id, seen);
       e.title = normStr(e.title, "（無題）");
       e.note = safeStr(e.note);
-      e.imp = toBool(e.imp);
+      delete e.imp;
       if (e.exam !== undefined && e.exam !== null) e.exam = toBool(e.exam);
       return fixEv(e);
     });
@@ -203,7 +203,7 @@ function normSchedules(list) {
         .map((itSrc) => {
           const endRaw = safeStr(itSrc.end);
           const end = endRaw === "24:00" || (reT.test(endRaw) && endRaw > itSrc.start) ? endRaw : "";
-          const col = reOptCol.test(safeStr(itSrc.color)) ? safeStr(itSrc.color) : "";
+          const col = reOptCol.test(safeStr(itSrc.color)) ? safeStr(itSrc.color).toLowerCase() : "";
           const ns = itSrc.date < sc.start ? itSrc.date : sc.start;
           const ne = itSrc.date > sc.end ? itSrc.date : sc.end;
           if ((ns !== sc.start || ne !== sc.end) && daysDiff(ns, ne) + 1 <= 31) {
@@ -243,11 +243,14 @@ function norm(j) {
   };
   if (isFuture) o.futureV = true;
   /* 共有設定、この日だけの授業の変更（休講・教室） */
+  const VALID_START = new Set(["today", "week", "timetable", "schedule", "calendar", "list"]);
   o.cfg = safeRec(
     j.cfg,
     (k, v) =>
-      typeof v === "string" || typeof v === "boolean" || (typeof v === "number" && Number.isFinite(v)),
+      hasOwn(CFG0, k) &&
+      (typeof v === "string" || typeof v === "boolean" || (typeof v === "number" && Number.isFinite(v))),
   );
+  if ("start" in o.cfg && !VALID_START.has(o.cfg.start)) delete o.cfg.start;
   o.ovr = normOvr(j.ovr);
   /* 壊れた項目で描画全体が止まらないよう、日付のない項目は落とし、ID の重複・時刻の書式をそろえる（元の引数は書き換えない） */
   o.events = normEvents(o.events);

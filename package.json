@@ -1,7 +1,7 @@
 {
   "name": "yoteicho",
   "private": true,
-  "description": "自分用の予定帳（時間割・締切・カレンダー）。ブラウザだけで動く",
+  "description": "自分用の予定帳（時間割・予定・カレンダー）。ブラウザだけで動く",
   "engines": {
     "node": ">=20"
   },

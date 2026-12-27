@@ -8,7 +8,7 @@
 1. `git pull` で最新のソースを取り込む
 2. `src/` の中を直す（下の「ファイルの役割」を見て、直したい場所のファイルを開く）
 3. 必要に応じて手元で確かめる
-   - `npm test`：組み立て → 計算のテスト（祝日・週・色・.ics・移行など）
+   - `npm test`：組み立て → 計算のテスト（祝日・週・色・.ics・同期など）
    - `npm run check`：型の確認（TypeScript でコードを調べるだけ。アプリは変わらない）
    - `npm run e2e`：ブラウザで実際に押して確かめる（追加・編集・削除・元に戻す・一覧・検索・フォーカス・複数タブ・日付の切り替わり）。Chrome が要る。場所は `CHROME_PATH` で指定（なければ `/usr/bin/google-chrome`）
 4. `git push origin main` で反映する（自動で `dist/public/` が組み立てられ、GitHub Pages へ公開される）
@@ -62,7 +62,7 @@
 2. `main` ブランチへ push すると `.github/workflows/pages.yml` が `dist/public/` を組み立てて自動公開する（手動再実行も Actions タブから可能）
 3. `https://<ユーザー名>.github.io/<リポジトリ名>/` で開ける。iPhone は Safari の共有 →「ホーム画面に追加」
 
-自分のデータは、Claude 版の 設定 →「JSONを書き出す」→ 単体版の 設定 →「JSONファイルを読み込む」で移す。
+自分のデータは、設定 →「JSONを書き出す」／「JSONファイルを読み込む」で別端末へ移せます。
 
-## 端末間の同期（単体版どうし）
+## 端末間の同期
 設定 →「Gist 同期」に GitHub のトークンを入れる。Fine-grained token なら Account permissions の **Gists** を Read and write、Classic token ならスコープ **gist** だけにする。トークンはその端末のブラウザにだけ保存される。secret gist は一覧に出ないが、URL を知る人は読める。
