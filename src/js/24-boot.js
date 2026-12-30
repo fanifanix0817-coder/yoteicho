@@ -69,6 +69,34 @@ setTimeout(
     setSync("新しい版のデータのため自動保存を停止しています。ページを再読み込みしてください", "err");
   else if (!(g.auto && g.tok && g.id)) setSync("この端末に保存済み");
 }
+/* オフラインキャッシュ（Service Worker）：HTTPS または localhost で動いているときだけ登録する */
+if (
+  typeof navigator !== "undefined" &&
+  "serviceWorker" in navigator &&
+  (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")
+) {
+  let swReg = null,
+    swNotified = false;
+  const hadCtrl = !!navigator.serviceWorker.controller;
+  const regSw = () => {
+    navigator.serviceWorker
+      .register("./sw.js", { updateViaCache: "none" })
+      .then((reg) => {
+        swReg = reg;
+      })
+      .catch(() => {});
+  };
+  if (document.readyState === "complete") regSw();
+  else addEventListener("load", regSw, { once: true });
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (!hadCtrl || swNotified || store.undoBuf) return;
+    swNotified = true;
+    toast("新しい版を用意しました。再読み込みすると反映されます");
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && swReg && navigator.onLine !== false) swReg.update().catch(() => {});
+  });
+}
 /* テスト用の入口（tests/test.js が window.__YT=true にしてから読み込む） */
 if (window.__YT === true)
   window.__YT = {

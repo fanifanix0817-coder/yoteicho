@@ -126,6 +126,7 @@ async function gRemote() {
   Object.defineProperty(d, "_srvAt", { value: String(r.updated_at || ""), enumerable: false });
   return d;
 }
+const isOffline = () => typeof navigator !== "undefined" && navigator.onLine === false;
 /* 送る：自動または確認付き（!force）のときは、ほかの端末が後から送った内容を上書きしない */
 async function gPush(force, askConflict) {
   const g = gget();
@@ -137,6 +138,11 @@ async function gPush(force, askConflict) {
   if (gT) {
     clearTimeout(gT);
     gT = null;
+  }
+  if (isOffline()) {
+    if (force || askConflict) gst("オフラインのため送れませんでした（この端末には保存済みです）", true, true);
+    else gst("オフラインのため待機中（オンライン時に同期します）", false, false);
+    return;
   }
   if (gBusy) {
     gDirty = true;
@@ -202,6 +208,10 @@ async function gPush(force, askConflict) {
 async function gPull(auto, ignoreSel) {
   const g = gget();
   if (!g.tok || !g.id || gBusy) return;
+  if (isOffline()) {
+    if (!auto) gst("オフラインのため取り込めませんでした", true, true);
+    return;
+  }
   gSetBusy(true, auto ? "" : "取り込み中…");
   gLastPull = Date.now();
   try {
@@ -268,7 +278,7 @@ async function gPull(auto, ignoreSel) {
 }
 function gAutoPull(minGap, ignoreSel) {
   const g = gget();
-  if (typeof navigator !== "undefined" && navigator.onLine === false) return;
+  if (isOffline()) return;
   if (!g.auto || !g.tok || !g.id || gBusy || gT || dlg.cur || isEditingNow(ignoreSel)) return;
   if (minGap && Date.now() - gLastPull < minGap) return;
   gPull(true, ignoreSel);
@@ -311,4 +321,8 @@ document.addEventListener("visibilitychange", () => {
 });
 addEventListener("focus", () => gAutoPull(5000));
 addEventListener("pageshow", () => gAutoPull(5000));
-addEventListener("online", () => gAutoPull(0));
+addEventListener("online", () => {
+  const g = gget();
+  if (g.auto && g.tok && !g.id && (S.updatedAt || 0) > (g.base || 0)) gPush(false);
+  else gAutoPull(0);
+});

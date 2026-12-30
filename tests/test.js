@@ -1421,6 +1421,76 @@ setTimeout(async () => {
     T.route();
   }
 
+  // 13. オフラインキャッシュ（sw.js）の生成内容とオフライン時の Gist 同期ガード
+  {
+    const swPath = path.join(dir, "sw.js");
+    const swExists = fs.existsSync(swPath);
+    const swCode = swExists ? fs.readFileSync(swPath, "utf8") : "";
+    const idxHtml = fs.readFileSync(path.join(dir, "index.html"), "utf8");
+    const mfJson = JSON.parse(fs.readFileSync(path.join(dir, "manifest.json"), "utf8"));
+    let swSyntaxOk = false;
+    try {
+      new Function(swCode);
+      swSyntaxOk = true;
+    } catch (e) {}
+    const cssRef = (idxHtml.match(/href="(style\.css\?v=[^"]+)"/) || [])[1] || "";
+    const jsRef = (idxHtml.match(/src="(app\.js\?v=[^"]+)"/) || [])[1] || "";
+    const mfRef = (idxHtml.match(/href="(manifest\.json\?v=[^"]+)"/) || [])[1] || "";
+    const iconRefs = (mfJson.icons || []).map((ic) => ic.src);
+    const swHasAll =
+      /const CACHE_NAME = "yoteicho-[0-9a-f]{8}";/.test(swCode) &&
+      !swCode.includes("__CACHE_NAME__") &&
+      !swCode.includes("__PRECACHE_URLS__") &&
+      swCode.includes('"index.html"') &&
+      !!cssRef &&
+      swCode.includes(JSON.stringify(cssRef)) &&
+      !!jsRef &&
+      swCode.includes(JSON.stringify(jsRef)) &&
+      !!mfRef &&
+      swCode.includes(JSON.stringify(mfRef)) &&
+      iconRefs.length >= 2 &&
+      iconRefs.every((s) => swCode.includes(JSON.stringify(s)));
+
+    let offFetchCalled = false;
+    const prevFetch = dom.window.fetch;
+    dom.window.fetch = async () => {
+      offFetchCalled = true;
+      throw new Error("should not fetch offline");
+    };
+    const origOnLine = Object.getOwnPropertyDescriptor(dom.window.Navigator.prototype, "onLine");
+    Object.defineProperty(dom.window.navigator, "onLine", { configurable: true, get: () => false });
+    T.gset({ tok: "tok1", id: "g1", base: 100, auto: true });
+    T.setSync("この端末に保存済み", "ok");
+    await T.gPush(false);
+    const autoQuiet =
+      !offFetchCalled &&
+      doc.querySelector("#sync").hidden === true &&
+      doc.querySelector("#g-st").textContent.includes("オフライン");
+    await T.gPush(false, true);
+    const manualPushMsg =
+      !offFetchCalled &&
+      doc.querySelector("#sync").classList.contains("err") &&
+      doc.querySelector("#g-st").textContent.includes("オフライン");
+    await T.gPull(false);
+    const manualPullMsg =
+      !offFetchCalled &&
+      doc.querySelector("#g-st").textContent.includes("オフライン");
+    delete dom.window.navigator.onLine;
+    if (origOnLine) Object.defineProperty(dom.window.Navigator.prototype, "onLine", origOnLine);
+    dom.window.fetch = prevFetch;
+    T.gset({ tok: "", id: "", base: 0, auto: false });
+    T.setSync("この端末に保存済み", "ok");
+
+    eq("オフラインキャッシュ（sw.js）の生成とオフライン時の同期ガード", [
+      swExists,
+      swSyntaxOk,
+      swHasAll,
+      autoQuiet,
+      manualPushMsg,
+      manualPullMsg,
+    ], [true, true, true, true, true, true]);
+  }
+
   eq("読み込み時のエラーなし", errors, []);
   console.log(`\n${pass} 件成功、${fail} 件失敗`);
   process.exit(fail ? 1 : 0);

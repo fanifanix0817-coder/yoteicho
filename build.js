@@ -58,6 +58,7 @@ if (fs.existsSync(pubAssetsDir)) {
 }
 const iconSvgV = fileHash8("src/public/icon.svg");
 const icon192V = fileHash8("src/public/icon-192.png");
+const icon512V = fileHash8("src/public/icon-512.png");
 const appleIconV = fileHash8("src/public/apple-touch-icon.png");
 let manifestV = iconSvgV;
 const manifestPath = path.join(ROOT, "dist/public/manifest.json");
@@ -80,12 +81,34 @@ const pubHead = [
   `<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png?v=${icon192V}">`,
   `<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=${appleIconV}">`,
 ].join("\n");
-write(
-  "dist/public/index.html",
-  fill(template, `<link rel="stylesheet" href="style.css?v=${cssV}">`, `<script src="app.js?v=${jsV}"></script>`, pubHead),
+const pubHtml = fill(
+  template,
+  `<link rel="stylesheet" href="style.css?v=${cssV}">`,
+  `<script src="app.js?v=${jsV}"></script>`,
+  pubHead,
 );
+write("dist/public/index.html", pubHtml);
 write("dist/public/style.css", css);
 write("dist/public/app.js", pubJs);
+const swTemplate = read("src/sw.js");
+for (const mark of ["__CACHE_NAME__", "__PRECACHE_URLS__"]) {
+  if (!swTemplate.includes(mark)) throw new Error("src/sw.js にプレースホルダがありません: " + mark);
+}
+const precacheUrls = [
+  "index.html",
+  `style.css?v=${cssV}`,
+  `app.js?v=${jsV}`,
+  `manifest.json?v=${manifestV}`,
+  `icon.svg?v=${iconSvgV}`,
+  `icon-192.png?v=${icon192V}`,
+  `icon-512.png?v=${icon512V}`,
+  `apple-touch-icon.png?v=${appleIconV}`,
+];
+const swV = hash8([pubHtml, swTemplate, ...precacheUrls].join("\n"));
+const swJs = swTemplate
+  .replaceAll("__CACHE_NAME__", () => JSON.stringify(`yoteicho-${swV}`))
+  .replaceAll("__PRECACHE_URLS__", () => JSON.stringify(precacheUrls));
+write("dist/public/sw.js", swJs);
 write("dist/public/.nojekyll", "");
 
 /* 公開版に個人データ（src/data/kit-2026.js の科目・教員・教室・予定・学期・休業日など）が混入していないか確認する */

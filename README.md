@@ -28,6 +28,7 @@
 | --- | --- |
 | `src/index.html` | 画面の骨組み。`<!--STYLE-->` と `<!--SCRIPT-->` に組み立て時に中身が入る |
 | `src/style.css` | 見た目（印刷物・罫線・白黒＋朱）。上から 見出し → タブ → 各画面 → ダイアログ → スマホ の順 |
+| `src/sw.js` | オフラインキャッシュ用の Service Worker（組み立て時に `dist/public/sw.js` を生成） |
 | `src/data/empty.js` | 公開用の空の初期データ |
 | `01-core.js` | DOM の道具、自動でエスケープする HTML テンプレート `html``…```、定数 |
 | `03-util.js` | 日付・時刻・文字列の道具、状態 `S` |
@@ -60,7 +61,7 @@
 ## GitHub Pages に置く
 1. Settings → Pages → Build and deployment の Source を **GitHub Actions** にする
 2. `main` ブランチへ push すると `.github/workflows/pages.yml` が `dist/public/` を組み立てて自動公開する（手動再実行も Actions タブから可能）
-3. `https://<ユーザー名>.github.io/<リポジトリ名>/` で開ける。iPhone は Safari の共有 →「ホーム画面に追加」
+3. `https://<ユーザー名>.github.io/<リポジトリ名>/` で開ける。iPhone は Safari の共有 →「ホーム画面に追加」。オンラインで1度開くと Service Worker がアプリ本体をキャッシュし、次からはオフラインでも時間割・予定を閲覧・編集できる（Gist 同期はオンライン復帰時に自動で再開）
 
 自分のデータは、設定 →「JSONを書き出す」／「JSONファイルを読み込む」で別端末へ移せます。
 

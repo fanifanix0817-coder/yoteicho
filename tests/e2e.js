@@ -1,10 +1,13 @@
 /* 予定帳の画面操作テスト（ブラウザで実際に押して確かめる）。
    実行：npm run e2e（Chrome か Chromium が要る。場所は環境変数 CHROME_PATH で指定、なければ /usr/bin/google-chrome）
    今日は 2026-12-02(水) 10:50（日本時間）に固定。公開版（dist/public）を使う */
+const fs = require("fs");
+const http = require("http");
 const path = require("path");
 const { chromium } = require("playwright-core");
 
-const URL = "file://" + path.join(__dirname, "..", "dist", "public", "index.html");
+const PUB_DIR = path.join(__dirname, "..", "dist", "public");
+const URL = "file://" + path.join(PUB_DIR, "index.html");
 const T0 = new Date("2026-12-02T10:50:00+09:00");
 let pass = 0,
   fail = 0;
@@ -247,6 +250,68 @@ const active = (pg) => pg.evaluate(() => {
         return [bs.backgroundColor, bs.color, rs.getPropertyValue("--ink").trim(), rs.getPropertyValue("--bg").trim()];
       });
       eq("ダークテーマの印刷メディアは白地・黒文字", printColors, ["rgb(255, 255, 255)", "rgb(0, 0, 0)", "#000", "#fff"]);
+    }
+    /* 9. オフラインキャッシュ（Service Worker）：初回表示のあと通信を完全に切っても時間割・今日の画面が開ける */
+    {
+      const mime = {
+        ".html": "text/html; charset=utf-8",
+        ".css": "text/css; charset=utf-8",
+        ".js": "application/javascript; charset=utf-8",
+        ".json": "application/manifest+json; charset=utf-8",
+        ".svg": "image/svg+xml",
+        ".png": "image/png",
+      };
+      const srv = http.createServer((req, res) => {
+        const cleanPath = (req.url || "/").split("?")[0];
+        if (!cleanPath.startsWith("/yoteicho/")) {
+          res.writeHead(404);
+          res.end();
+          return;
+        }
+        const rel = cleanPath.slice("/yoteicho/".length) || "index.html";
+        const abs = path.join(PUB_DIR, rel);
+        if (!abs.startsWith(PUB_DIR) || !fs.existsSync(abs) || fs.statSync(abs).isDirectory()) {
+          res.writeHead(404);
+          res.end();
+          return;
+        }
+        res.writeHead(200, { "Content-Type": mime[path.extname(abs)] || "application/octet-stream" });
+        fs.createReadStream(abs).pipe(res);
+      });
+      await new Promise((resolve) => srv.listen(0, "127.0.0.1", resolve));
+      const port = srv.address().port;
+      const baseUrl = `http://127.0.0.1:${port}/yoteicho/`;
+      const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, timezoneId: "Asia/Tokyo", locale: "ja-JP" });
+      try {
+        const pg = await ctx.newPage();
+        await pg.clock.install({ time: T0 });
+        await pg.addInitScript((s) => {
+          if (!localStorage.getItem("yoteicho-v1")) localStorage.setItem("yoteicho-v1", s);
+        }, JSON.stringify(SEED));
+        const errs = [];
+        pg.on("pageerror", (e) => errs.push(String(e)));
+        await pg.goto(baseUrl + "#timetable");
+        await pg.waitForFunction(() => "serviceWorker" in navigator && !!navigator.serviceWorker.controller, null, { timeout: 5000 });
+        const swReady = await pg.evaluate(() => !!navigator.serviceWorker.controller);
+        /* ネットワークを遮断し、サーバーも止めた状態で再読み込みしても時間割が表示される */
+        await ctx.setOffline(true);
+        await new Promise((resolve) => srv.close(resolve));
+        await pg.reload({ waitUntil: "domcontentloaded" });
+        await pg.waitForTimeout(300);
+        const ttText = await pg.locator("#tt").innerText();
+        await pg.click('#nav a[href="#today"]');
+        await pg.waitForTimeout(100);
+        const agText = await pg.locator("#ag").innerText();
+        eq("オフラインでもService Workerキャッシュから時間割と今日の画面が開ける", [
+          swReady,
+          ttText.includes("英語A4"),
+          agText.includes("面談"),
+          errs,
+        ], [true, true, true, []]);
+      } finally {
+        await ctx.close();
+        if (srv.listening) await new Promise((resolve) => srv.close(resolve));
+      }
     }
   } finally {
     await browser.close();
